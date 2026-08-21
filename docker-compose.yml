@@ -1,0 +1,59 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: aureon-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aureon
+      POSTGRES_PASSWORD: aureon_secret
+      POSTGRES_DB: aureon_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: aureon-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+
+  api:
+    build:
+      context: .
+      dockerfile: crates/aureon-api/Dockerfile
+    container_name: aureon-api
+    restart: unless-stopped
+    depends_on:
+      - postgres
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8080
+      APP_ENV: production
+      ENABLE_DB_PERSISTENCE: "true"
+      ENABLE_PAPER_TRADING: "true"
+      DATABASE_URL: postgres://aureon:aureon_secret@postgres:5432/aureon_db
+      DATABASE_MAX_CONNECTIONS: 10
+      AUREON_API_KEY: change-me
+    ports:
+      - "8080:8080"
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    container_name: aureon-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "3000:80"
+
+volumes:
+  pgdata:
+  redisdata:

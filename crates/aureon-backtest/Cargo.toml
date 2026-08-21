@@ -1,0 +1,14 @@
+[package]
+name = "aureon-backtest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aureon-core = { path = "../aureon-core" }
+aureon-portfolio = { path = "../aureon-portfolio" }
+aureon-prediction = { path = "../aureon-prediction" }
+chrono.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+serde_json.workspace = true

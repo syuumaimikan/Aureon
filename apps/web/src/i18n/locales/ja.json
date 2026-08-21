@@ -1,0 +1,181 @@
+{
+  "brand": "Aureon",
+  "tagline": "AI駆動型金融インテリジェンスプラットフォーム",
+  "nav": {
+    "dashboard": "ダッシュボード",
+    "markets": "マーケット",
+    "aiAnalysis": "AI分析",
+    "portfolio": "ポートフォリオ",
+    "backtesting": "バックテスト",
+    "settings": "設定"
+  },
+  "status": {
+    "backend": "バックエンドエンジン",
+    "connected": "接続中",
+    "disconnected": "未接続",
+    "enabled": "有効",
+    "disabled": "無効",
+    "uptime": "稼働時間",
+    "version": "コアバージョン",
+    "environment": "環境",
+    "languages": "対応言語",
+    "assetClasses": "資産クラス数",
+    "database": "データベース",
+    "marketData": "マーケットデータ",
+    "auth": "認証",
+    "paper": "ペーパートレーディング",
+    "autoSync": "自動同期",
+    "latency": "レイテンシ"
+  },
+  "marketPreview": {
+    "title": "マーケットデータプレビュー",
+    "source": "ソース",
+    "symbol": "シンボル",
+    "timeframe": "時間足",
+    "candles": "本数",
+    "latestClose": "最新終値"
+  },
+  "realtimeQuotes": {
+    "title": "米国株 / 日本株 リアルタイム気配",
+    "empty": "ライブ気配データはありません",
+    "price": "現在値",
+    "bid": "買気配",
+    "ask": "売気配",
+    "time": "時刻"
+  },
+  "instrumentCatalog": {
+    "title": "マーケットユニバース",
+    "total": "追跡銘柄数",
+    "empty": "利用可能な銘柄がありません"
+  },
+  "paperTrading": {
+    "title": "ペーパートレーディング",
+    "cash": "現金",
+    "equity": "有効証拠金",
+    "realizedPnl": "実現損益",
+    "unrealizedPnl": "含み損益",
+    "markPrice": "評価価格",
+    "positions": "ポジション数",
+    "orders": "注文数"
+  },
+  "syncHistory": {
+    "title": "同期履歴",
+    "empty": "同期ジョブ履歴はありません"
+  },
+  "analysisSummary": {
+    "title": "分析サマリー",
+    "source": "ソース",
+    "regime": "相場局面",
+    "signal": "シグナル",
+    "confidence": "信頼度",
+    "risk": "リスクスコア",
+    "action": "アクション",
+    "tradeable": "取引可否"
+  },
+  "modelComparison": {
+    "title": "複数モデル比較",
+    "primary": "主モデル",
+    "consensus": "合意シグナル",
+    "agreement": "一致度",
+    "disagreement": "不一致度",
+    "expectedReturn": "期待リターン",
+    "signal": "シグナル",
+    "confidence": "信頼度",
+    "models": "各モデル出力"
+  },
+  "predictionWorkbench": {
+    "title": "モバイル予測ワークベンチ",
+    "symbol": "シンボル",
+    "assetClass": "資産クラス",
+    "exchange": "取引所",
+    "timeframe": "時間足",
+    "horizon": "予測時間 (分)",
+    "run": "予測を実行",
+    "running": "予測中...",
+    "source": "ソース",
+    "price": "現在価格",
+    "signal": "シグナル",
+    "confidence": "信頼度",
+    "action": "アクション",
+    "risk": "リスクスコア",
+    "presets": "プリセット",
+    "save": "ウォッチリスト保存",
+    "saved": "保存済み"
+  },
+  "mobileWatchlist": {
+    "title": "モバイルウォッチリスト",
+    "empty": "ウォッチリスト銘柄はまだありません",
+    "signal": "シグナル",
+    "confidence": "信頼度",
+    "action": "アクション",
+    "price": "現在価格",
+    "refresh": "更新"
+  },
+  "backtestSummary": {
+    "title": "バックテストサマリー",
+    "source": "ソース",
+    "model": "モデル",
+    "decisions": "判断数",
+    "trades": "取引数",
+    "totalReturn": "総リターン",
+    "winRate": "勝率",
+    "maxDrawdown": "最大ドローダウン",
+    "directionalAccuracy": "方向一致率",
+    "signalCoverage": "シグナル出力率",
+    "averageTradeReturn": "平均トレード収益",
+    "profitFactor": "プロフィットファクター"
+  },
+  "backtestLeaderboard": {
+    "title": "予測品質リーダーボード",
+    "empty": "ランキング対象データがありません",
+    "source": "ソース",
+    "model": "モデル",
+    "score": "スコア",
+    "totalReturn": "総リターン",
+    "directionalAccuracy": "方向一致率",
+    "maxDrawdown": "最大ドローダウン",
+    "benchmarkReturn": "買い持ち比較",
+    "excessReturn": "超過リターン"
+  },
+  "backtestModelComparison": {
+    "title": "モデル別バックテスト比較",
+    "winner": "勝者モデル",
+    "score": "スコア",
+    "totalReturn": "総リターン",
+    "directionalAccuracy": "方向一致率",
+    "profitFactor": "プロフィットファクター",
+    "excessReturn": "超過リターン"
+  },
+  "backtestModelLeaderboard": {
+    "title": "モデルリーダーボード",
+    "empty": "モデル別ランキング対象データがありません",
+    "model": "モデル",
+    "score": "スコア",
+    "totalReturn": "総リターン",
+    "excessReturn": "超過リターン"
+  },
+  "analysisHistory": {
+    "title": "分析履歴",
+    "empty": "分析履歴はありません"
+  },
+  "backtestHistory": {
+    "title": "バックテスト履歴",
+    "empty": "バックテスト履歴はありません"
+  },
+  "paperTradeHistory": {
+    "title": "ペーパートレード履歴",
+    "empty": "ペーパートレード履歴はありません"
+  },
+  "common": {
+    "yes": "はい",
+    "no": "いいえ"
+  },
+  "asset_classes": {
+    "stocks": "株式",
+    "crypto": "暗号資産",
+    "etfs": "ETF",
+    "forex": "為替",
+    "commodities": "コモディティ",
+    "indices": "株価指数"
+  }
+}

@@ -1,0 +1,12 @@
+[package]
+name = "aureon-portfolio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aureon-core = { path = "../aureon-core" }
+aureon-prediction = { path = "../aureon-prediction" }
+aureon-regime = { path = "../aureon-regime" }
+aureon-risk = { path = "../aureon-risk" }
+serde.workspace = true

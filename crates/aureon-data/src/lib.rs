@@ -1,0 +1,28 @@
+//! Data normalisation, caching and storage operations.
+
+pub mod bootstrap;
+pub mod config;
+pub mod database;
+pub mod error;
+pub mod postgres;
+pub mod repository;
+
+pub use bootstrap::seed_default_market_universe;
+pub use config::DatabaseConfig;
+pub use database::{connect, run_migrations};
+pub use error::{DataError, Result};
+pub use postgres::{
+    PostgresAnalysisRunRepository, PostgresBacktestRunRepository, PostgresCandleRepository,
+    PostgresEvaluationRunRepository, PostgresInstrumentRepository, PostgresPaperAccountRepository,
+    PostgresPaperTradeRunRepository, PostgresSyncJobRepository,
+};
+pub use repository::{
+    AnalysisRunRecord, AnalysisRunRepository, BacktestRunRecord, BacktestRunRepository,
+    CandleRepository, CandleWriteRequest, EvaluationRunRecord, EvaluationRunRepository,
+    InstrumentRepository, PaperAccountRepository, PaperTradeRunRecord, PaperTradeRunRepository,
+    SyncJobItem, SyncJobRecord, SyncJobRepository,
+};
+
+pub fn data_subsystem_ready() -> bool {
+    true
+}

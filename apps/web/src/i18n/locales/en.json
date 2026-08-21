@@ -1,0 +1,181 @@
+{
+  "brand": "Aureon",
+  "tagline": "AI-Powered Financial Intelligence",
+  "nav": {
+    "dashboard": "Dashboard",
+    "markets": "Markets",
+    "aiAnalysis": "AI Analysis",
+    "portfolio": "Portfolio",
+    "backtesting": "Backtesting",
+    "settings": "Settings"
+  },
+  "status": {
+    "backend": "Backend Engine",
+    "connected": "Connected",
+    "disconnected": "Disconnected",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "uptime": "Uptime",
+    "version": "Core Version",
+    "environment": "Environment",
+    "languages": "Languages",
+    "assetClasses": "Asset Classes",
+    "database": "Database",
+    "marketData": "Market Data",
+    "auth": "Auth",
+    "paper": "Paper Trading",
+    "autoSync": "Auto Sync",
+    "latency": "Latency"
+  },
+  "marketPreview": {
+    "title": "Market Data Preview",
+    "source": "Source",
+    "symbol": "Symbol",
+    "timeframe": "Timeframe",
+    "candles": "Candles",
+    "latestClose": "Latest Close"
+  },
+  "realtimeQuotes": {
+    "title": "US / Japan Stock Quotes",
+    "empty": "No live quotes available",
+    "price": "Last",
+    "bid": "Bid",
+    "ask": "Ask",
+    "time": "Time"
+  },
+  "instrumentCatalog": {
+    "title": "Market Universe",
+    "total": "Tracked Instruments",
+    "empty": "No instruments available"
+  },
+  "paperTrading": {
+    "title": "Paper Trading",
+    "cash": "Cash",
+    "equity": "Equity",
+    "realizedPnl": "Realized PnL",
+    "unrealizedPnl": "Unrealized PnL",
+    "markPrice": "Mark Price",
+    "positions": "Positions",
+    "orders": "Orders"
+  },
+  "syncHistory": {
+    "title": "Sync History",
+    "empty": "No sync jobs recorded"
+  },
+  "analysisSummary": {
+    "title": "Analysis Summary",
+    "source": "Source",
+    "regime": "Regime",
+    "signal": "Signal",
+    "confidence": "Confidence",
+    "risk": "Risk Score",
+    "action": "Action",
+    "tradeable": "Tradeable"
+  },
+  "modelComparison": {
+    "title": "Multi-Model Comparison",
+    "primary": "Primary Model",
+    "consensus": "Consensus",
+    "agreement": "Agreement",
+    "disagreement": "Disagreement",
+    "expectedReturn": "Expected Return",
+    "signal": "Signal",
+    "confidence": "Confidence",
+    "models": "Model Outputs"
+  },
+  "predictionWorkbench": {
+    "title": "Mobile Prediction Workbench",
+    "symbol": "Symbol",
+    "assetClass": "Asset Class",
+    "exchange": "Exchange",
+    "timeframe": "Timeframe",
+    "horizon": "Horizon (min)",
+    "run": "Run Prediction",
+    "running": "Predicting...",
+    "source": "Source",
+    "price": "Live Price",
+    "signal": "Signal",
+    "confidence": "Confidence",
+    "action": "Action",
+    "risk": "Risk Score",
+    "presets": "Presets",
+    "save": "Save Watchlist",
+    "saved": "Saved"
+  },
+  "mobileWatchlist": {
+    "title": "Mobile Watchlist",
+    "empty": "No watchlist symbols saved yet",
+    "signal": "Signal",
+    "confidence": "Confidence",
+    "action": "Action",
+    "price": "Live Price",
+    "refresh": "Refresh"
+  },
+  "backtestSummary": {
+    "title": "Backtest Summary",
+    "source": "Source",
+    "model": "Model",
+    "decisions": "Decisions",
+    "trades": "Trades",
+    "totalReturn": "Total Return",
+    "winRate": "Win Rate",
+    "maxDrawdown": "Max Drawdown",
+    "directionalAccuracy": "Directional Accuracy",
+    "signalCoverage": "Signal Coverage",
+    "averageTradeReturn": "Avg Trade Return",
+    "profitFactor": "Profit Factor"
+  },
+  "backtestLeaderboard": {
+    "title": "Prediction Quality Leaderboard",
+    "empty": "No leaderboard entries available",
+    "source": "Source",
+    "model": "Model",
+    "score": "Score",
+    "totalReturn": "Total Return",
+    "directionalAccuracy": "Directional Accuracy",
+    "maxDrawdown": "Max Drawdown",
+    "benchmarkReturn": "Buy & Hold",
+    "excessReturn": "Excess Return"
+  },
+  "backtestModelComparison": {
+    "title": "Model Backtest Comparison",
+    "winner": "Winner",
+    "score": "Score",
+    "totalReturn": "Total Return",
+    "directionalAccuracy": "Directional Accuracy",
+    "profitFactor": "Profit Factor",
+    "excessReturn": "Excess Return"
+  },
+  "backtestModelLeaderboard": {
+    "title": "Model Leaderboard",
+    "empty": "No model leaderboard entries available",
+    "model": "Model",
+    "score": "Score",
+    "totalReturn": "Total Return",
+    "excessReturn": "Excess Return"
+  },
+  "analysisHistory": {
+    "title": "Recent Analysis Runs",
+    "empty": "No analysis runs recorded"
+  },
+  "backtestHistory": {
+    "title": "Recent Backtest Runs",
+    "empty": "No backtest runs recorded"
+  },
+  "paperTradeHistory": {
+    "title": "Recent Paper Trades",
+    "empty": "No paper trades recorded"
+  },
+  "common": {
+    "yes": "Yes",
+    "no": "No"
+  },
+  "asset_classes": {
+    "stocks": "Stocks",
+    "crypto": "Cryptocurrency",
+    "etfs": "ETFs",
+    "forex": "Forex",
+    "commodities": "Commodities",
+    "indices": "Indices"
+  }
+}

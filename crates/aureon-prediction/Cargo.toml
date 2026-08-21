@@ -1,0 +1,13 @@
+[package]
+name = "aureon-prediction"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aureon-core = { path = "../aureon-core" }
+aureon-regime = { path = "../aureon-regime" }
+chrono.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+uuid.workspace = true

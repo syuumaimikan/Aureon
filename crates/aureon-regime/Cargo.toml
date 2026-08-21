@@ -1,0 +1,12 @@
+[package]
+name = "aureon-regime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aureon-core = { path = "../aureon-core" }
+aureon-market = { path = "../aureon-market" }
+chrono.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
