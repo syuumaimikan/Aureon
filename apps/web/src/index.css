@@ -1,72 +1,133 @@
-:root {
-    --bg-primary: #090d16;
-    --bg-card: #111827;
-    --bg-card-border: #1f2937;
-    --accent: #3b82f6;
-    --accent-emerald: #10b981;
-    --text-main: #f8fafc;
-    --text-muted: #94a3b8;
-}
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
 * {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-    font-family:
-        -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
-        sans-serif;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
 }
 
+html,
 body {
-    background-color: var(--bg-primary);
-    color: var(--text-main);
-    min-height: 100vh;
+  height: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 #root {
-    min-height: 100vh;
+  height: 100%;
 }
 
-.dashboard-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 450px));
-    gap: 1rem;
+/* Card styling */
+.card {
+  @apply rounded-lg border border-slate-700 bg-slate-900 p-4 shadow-lg;
 }
 
+.card-header {
+  @apply mb-4 border-b border-slate-700 pb-3;
+}
+
+.card-title {
+  @apply text-lg font-semibold text-slate-100;
+}
+
+.card-content {
+  @apply space-y-3;
+}
+
+/* Status indicators */
+.status-online {
+  @apply h-2 w-2 rounded-full bg-emerald-500;
+}
+
+.status-offline {
+  @apply h-2 w-2 rounded-full bg-red-500;
+}
+
+.status-warning {
+  @apply h-2 w-2 rounded-full bg-amber-500;
+}
+
+/* Loading skeleton */
+.skeleton {
+  @apply animate-pulse rounded bg-slate-700;
+}
+
+/* Button styling */
+.btn {
+  @apply inline-flex items-center justify-center rounded-md font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2;
+}
+
+.btn-primary {
+  @apply bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+.btn-secondary {
+  @apply bg-slate-700 text-slate-100 hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+.btn-small {
+  @apply px-2 py-1 text-xs;
+}
+
+.btn-medium {
+  @apply px-4 py-2 text-sm;
+}
+
+/* Badge styling */
+.badge {
+  @apply inline-flex items-center rounded-full px-2 py-1 text-xs font-medium;
+}
+
+.badge-success {
+  @apply bg-emerald-900 text-emerald-100;
+}
+
+.badge-warning {
+  @apply bg-amber-900 text-amber-100;
+}
+
+.badge-danger {
+  @apply bg-red-900 text-red-100;
+}
+
+.badge-info {
+  @apply bg-blue-900 text-blue-100;
+}
+
+/* Table styling */
+.table {
+  @apply w-full border-collapse;
+}
+
+.table th {
+  @apply border-b border-slate-700 bg-slate-800 px-3 py-2 text-left text-sm font-semibold text-slate-100;
+}
+
+.table td {
+  @apply border-b border-slate-700 px-3 py-2 text-sm;
+}
+
+.table tr:hover {
+  @apply bg-slate-800;
+}
+
+/* Form styling */
+.input {
+  @apply w-full rounded-md border border-slate-600 bg-slate-800 px-3 py-2 text-slate-100 placeholder-slate-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500;
+}
+
+.input:disabled {
+  @apply cursor-not-allowed opacity-50;
+}
+
+/* Responsive utilities */
 @media (max-width: 768px) {
-    .app-header {
-        gap: 0.75rem;
-        align-items: flex-start !important;
-        flex-direction: column;
-        padding: 1rem !important;
-    }
-
-    .app-main {
-        padding: 1rem !important;
-        padding-bottom: 6rem !important;
-    }
-
-    .dashboard-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .app-nav {
-        position: fixed;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        z-index: 50;
-        justify-content: space-between;
-        padding: 0.75rem 0.5rem calc(0.75rem + env(safe-area-inset-bottom)) !important;
-        border-top: 1px solid #1e293b;
-        border-bottom: none !important;
-        background: rgba(9, 13, 22, 0.96) !important;
-        backdrop-filter: blur(12px);
-    }
-
-    .app-nav button {
-        flex: 1 1 0;
-        padding: 0.65rem 0.5rem !important;
-        font-size: 0.78rem;
-    }
+  .dashboard-grid {
+    grid-template-columns: 1fr !important;
+  }
 }
