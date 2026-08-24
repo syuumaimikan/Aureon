@@ -1,0 +1,234 @@
+name: Release
+
+# Ships three things from one tag:
+#   1. `aureon` — a single executable serving both the API and the web UI.
+#   2. Desktop installers for Windows, macOS, and Linux.
+#   3. An Android APK.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build (for a manual run)"
+        required: false
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # ---------------------------------------------------------------- checks
+  verify:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace --locked
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  # -------------------------------------------------- single-file server
+  standalone:
+    name: Standalone (${{ matrix.label }})
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            label: linux-x86_64
+            archive: tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            label: windows-x86_64
+            archive: zip
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            label: macos-aarch64
+            archive: tar.gz
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      # The UI must be built before the Rust build, because `embed-ui` bakes
+      # apps/web/dist into the binary at compile time.
+      - name: Build the web UI
+        run: |
+          npm ci --prefix apps/web
+          npm run build --prefix apps/web
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build the single executable
+        run: cargo build -p aureon-api --release --locked --features embed-ui --target ${{ matrix.target }}
+
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p dist
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            cp "target/${{ matrix.target }}/release/aureon-api.exe" "dist/aureon.exe"
+            cp README.md LICENSE dist/ 2>/dev/null || true
+            (cd dist && 7z a "../aureon-${{ matrix.label }}.zip" .)
+          else
+            cp "target/${{ matrix.target }}/release/aureon-api" "dist/aureon"
+            chmod +x dist/aureon
+            cp README.md LICENSE dist/ 2>/dev/null || true
+            tar -czf "aureon-${{ matrix.label }}.tar.gz" -C dist .
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: standalone-${{ matrix.label }}
+          path: aureon-${{ matrix.label }}.*
+
+  # --------------------------------------------------- desktop installers
+  desktop:
+    name: Desktop (${{ matrix.label }})
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            label: linux
+          - os: windows-latest
+            label: windows
+          - os: macos-latest
+            label: macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # Tauri's Linux build needs WebKitGTK and the AppImage tooling.
+      - name: Install Linux dependencies
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev \
+            librsvg2-dev patchelf build-essential curl wget file libssl-dev \
+            libgtk-3-dev libayatana-appindicator3-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install app dependencies
+        run: |
+          npm ci --prefix apps/web
+          npm ci --prefix apps/desktop
+
+      - name: Build the desktop app
+        run: npm run build --prefix apps/desktop
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.label }}
+          path: |
+            target/release/bundle/msi/*.msi
+            target/release/bundle/nsis/*.exe
+            target/release/bundle/deb/*.deb
+            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/dmg/*.dmg
+          if-no-files-found: warn
+
+  # ------------------------------------------------------------- Android
+  android:
+    name: Android APK
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+      - name: Install the NDK
+        run: |
+          sdkmanager --install "ndk;27.0.12077973"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install app dependencies
+        run: |
+          npm ci --prefix apps/web
+          npm ci --prefix apps/desktop
+
+      - name: Build the APK
+        run: npm run android:build --prefix apps/desktop
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: apps/desktop/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: warn
+
+  # -------------------------------------------------------------- publish
+  publish:
+    name: Publish release
+    needs: [standalone, desktop, android]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Collect files
+        run: |
+          mkdir -p release
+          find artifacts -type f \
+            \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.msi' \
+               -o -name '*.exe' -o -name '*.deb' -o -name '*.AppImage' \
+               -o -name '*.dmg' -o -name '*.apk' \) \
+            -exec cp {} release/ \;
+          ls -la release
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true
+          body: |
+            ## Downloads
+
+            | You want | Download |
+            |---|---|
+            | One file that just runs | `aureon-<platform>.zip` / `.tar.gz` |
+            | A proper desktop app | `.msi` / `.exe` (Windows), `.dmg` (macOS), `.deb` / `.AppImage` (Linux) |
+            | Android | `.apk` |
+
+            The standalone build serves both the API and the web UI from a
+            single executable — run it and open <http://localhost:8080>.
+
+            The Android APK is **unsigned**; install it with developer mode
+            enabled, and point it at a machine running `aureon-api`.
+
+            Aureon defaults to demo trading against real market prices. Live
+            trading stays off unless you explicitly enable it.

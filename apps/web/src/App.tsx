@@ -8,11 +8,13 @@ import { ModelPicker } from "./components/workspace/ModelPicker";
 import { NewsPanel } from "./components/workspace/NewsPanel";
 import { OrderTicket } from "./components/workspace/OrderTicket";
 import { PortfolioPanel } from "./components/workspace/PortfolioPanel";
+import { ServerSetup } from "./components/workspace/ServerSetup";
 import {
   SymbolSearch,
   type SelectedInstrument,
 } from "./components/workspace/SymbolSearch";
 import { useLiveQuotes } from "./hooks/useLiveQuotes";
+import { needsServerAddress } from "./services/endpoint";
 import { getDictionary, type SupportedLanguage } from "./i18n";
 import {
   ApiError,
@@ -108,6 +110,8 @@ export const App: React.FC = () => {
   const [modeInfo, setModeInfo] = useState<TradingModeInfo | null>(null);
   const [mode, setMode] = useState<TradingMode>("demo");
 
+  // `null` while we are still working out whether this build needs one.
+  const [awaitingServer, setAwaitingServer] = useState<boolean | null>(null);
   const [loadingChart, setLoadingChart] = useState(true);
   const [loadingNews, setLoadingNews] = useState(true);
   const [chartError, setChartError] = useState<string | null>(null);
@@ -125,6 +129,24 @@ export const App: React.FC = () => {
     [],
   );
   const { quotes, connected } = useLiveQuotes(watchSubscriptions);
+
+  useEffect(() => {
+    let cancelled = false;
+    needsServerAddress()
+      .then((needed) => {
+        if (!cancelled) {
+          setAwaitingServer(needed);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAwaitingServer(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loadChart = useCallback(async () => {
     setLoadingChart(true);
@@ -172,12 +194,16 @@ export const App: React.FC = () => {
   }, [instrument, language]);
 
   useEffect(() => {
-    void loadChart();
-  }, [loadChart]);
+    if (awaitingServer === false) {
+      void loadChart();
+    }
+  }, [loadChart, awaitingServer]);
 
   useEffect(() => {
-    void loadNews();
-  }, [loadNews]);
+    if (awaitingServer === false) {
+      void loadNews();
+    }
+  }, [loadNews, awaitingServer]);
 
   useEffect(() => {
     fetchModels(instrument.symbol, timeframe).then(setModels).catch(() => {});
@@ -230,6 +256,19 @@ export const App: React.FC = () => {
     "data-mobile-tab": tab,
     "data-mobile-active": mobileTab === tab ? "true" : "false",
   });
+
+  if (awaitingServer === null) {
+    return <div className="workspace workspace--booting" />;
+  }
+
+  if (awaitingServer) {
+    return (
+      <ServerSetup
+        labels={t.serverSetup}
+        onConnected={() => setAwaitingServer(false)}
+      />
+    );
+  }
 
   return (
     <div className="workspace">

@@ -59,8 +59,17 @@ export function useLiveQuotes(subscriptions: Subscription[]) {
     closedByUsRef.current = false;
     let reconnectTimer: number | undefined;
 
-    const connect = () => {
-      const socket = new WebSocket(marketStreamUrl(subscriptions));
+    // The endpoint is resolved asynchronously (the native apps ask their
+    // embedded server which port it bound), so connecting is async too.
+    let cancelled = false;
+
+    const connect = async () => {
+      const url = await marketStreamUrl(subscriptions);
+      if (cancelled) {
+        return;
+      }
+
+      const socket = new WebSocket(url);
       socketRef.current = socket;
 
       socket.onopen = () => {
@@ -105,13 +114,13 @@ export function useLiveQuotes(subscriptions: Subscription[]) {
 
       socket.onclose = () => {
         setConnected(false);
-        if (closedByUsRef.current) {
+        if (closedByUsRef.current || cancelled) {
           return;
         }
         // Back off to at most 30s so a long outage does not hammer the server.
         const delay = Math.min(30_000, 1_000 * 2 ** retryRef.current);
         retryRef.current += 1;
-        reconnectTimer = window.setTimeout(connect, delay);
+        reconnectTimer = window.setTimeout(() => void connect(), delay);
       };
 
       socket.onerror = () => {
@@ -119,9 +128,10 @@ export function useLiveQuotes(subscriptions: Subscription[]) {
       };
     };
 
-    connect();
+    void connect();
 
     return () => {
+      cancelled = true;
       closedByUsRef.current = true;
       if (reconnectTimer) {
         window.clearTimeout(reconnectTimer);

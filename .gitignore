@@ -14,3 +14,12 @@ ai/datasets/*.csv
 ai/datasets/*.meta.json
 ai/training/reports/*.json
 ai/inference/reports/*.json
+
+# Tauri build outputs. The generated Android project itself is tracked so the
+# app is reproducible without re-running `tauri android init`.
+apps/desktop/src-tauri/gen/android/build/
+apps/desktop/src-tauri/gen/android/app/build/
+apps/desktop/src-tauri/gen/android/.gradle/
+apps/desktop/src-tauri/gen/android/local.properties
+apps/desktop/src-tauri/gen/apple/build/
+apps/desktop/src-tauri/gen/schemas/

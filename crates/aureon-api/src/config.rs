@@ -146,6 +146,43 @@ impl ServerConfig {
     }
 }
 
+impl ServerConfig {
+    /// Override the bind port. Port 0 asks the OS for an ephemeral one, which
+    /// is what an embedding app should use — a fixed port is a crash whenever
+    /// anything else already holds it.
+    pub fn with_port(mut self, port: u16) -> Self {
+        self.port = port;
+        self
+    }
+
+    /// A configuration that touches nothing external: mock prices, mock news,
+    /// no database, no auth. Used by tests and by the desktop app's offline
+    /// mode.
+    pub fn offline() -> Self {
+        Self {
+            host: "127.0.0.1".to_string(),
+            port: 0,
+            environment: AppEnvironment::Test,
+            enable_db_persistence: false,
+            paper_trading_enabled: true,
+            auto_sync_enabled: false,
+            auto_sync_interval_seconds: 300,
+            auto_sync_timeframe: "m5".to_string(),
+            auto_sync_limit: 200,
+            auto_sync_max_instruments: 5,
+            api_key: None,
+            market_data_provider: "mock".to_string(),
+            market_data_base_url: None,
+            cors_origins: Vec::new(),
+            trading_mode: TradingMode::Demo,
+            live_trading_enabled: false,
+            news_source: "mock".to_string(),
+            stream_interval_seconds: 5,
+            model_root: "ai/models".to_string(),
+        }
+    }
+}
+
 fn env_bool(key: &str, default: bool) -> bool {
     env::var(key)
         .ok()

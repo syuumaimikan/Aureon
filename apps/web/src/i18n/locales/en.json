@@ -295,5 +295,16 @@
     "costs": "Costs applied",
     "verdictGood": "This model was profitable over the tested period, after costs.",
     "verdictBad": "This model lost money over the tested period, after costs."
+  },
+  "serverSetup": {
+    "title": "Connect to Aureon",
+    "intro": "This app talks to an Aureon server. Enter the address of the machine running it.",
+    "address": "Server address",
+    "placeholder": "192.168.1.20:8080",
+    "connect": "Connect",
+    "connecting": "Connecting…",
+    "hint": "Run `aureon-api` on your PC, then enter that machine's address and port 8080. Both devices must be on the same network.",
+    "unreachable": "Could not reach that address. Check the machine is running Aureon and is on the same network.",
+    "wrongService": "Something answered, but it is not an Aureon server."
   }
 }

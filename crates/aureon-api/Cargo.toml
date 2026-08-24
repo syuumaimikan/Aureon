@@ -4,6 +4,20 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+name = "aureon_api"
+path = "src/lib.rs"
+
+[[bin]]
+name = "aureon-api"
+path = "src/main.rs"
+
+[features]
+default = []
+# Bake the built web UI into the binary so a release is a single file.
+# Requires apps/web/dist to exist at compile time.
+embed-ui = ["dep:rust-embed", "dep:mime_guess"]
+
 [dependencies]
 aureon-core = { path = "../aureon-core" }
 aureon-market = { path = "../aureon-market" }
@@ -28,3 +42,6 @@ dotenvy.workspace = true
 sqlx.workspace = true
 uuid.workspace = true
 futures-util = "0.3"
+reqwest.workspace = true
+rust-embed = { version = "8", optional = true }
+mime_guess = { version = "2", optional = true }

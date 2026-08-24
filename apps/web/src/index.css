@@ -908,3 +908,51 @@ body {
     box-shadow: inset 0 2px 0 var(--accent);
   }
 }
+
+/* --------------------------------------------------------- server setup */
+
+/*
+ * Shown by builds with no backend of their own -- the Android app -- before
+ * anything else can load.
+ */
+.workspace--booting {
+  min-height: 100vh;
+  background: var(--bg);
+}
+
+.server-setup {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+  background: var(--bg);
+}
+
+.server-setup__card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 420px;
+  padding: 28px 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.server-setup__card h1 {
+  margin: 6px 0 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.server-setup__card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.server-setup__card input {
+  font-size: 16px; /* Below 16px, iOS and some Android keyboards zoom the page. */
+}

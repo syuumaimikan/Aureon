@@ -8,8 +8,7 @@
  * `toFixed` on a string can never slip through silently.
  */
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
+import { apiBaseUrl, websocketUrl } from "./endpoint";
 
 export type AssetClass =
   | "stock"
@@ -404,7 +403,8 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const base = await apiBaseUrl();
+  const response = await fetch(`${base}${path}`, {
     headers: { "content-type": "application/json" },
     ...init,
   });
@@ -601,14 +601,15 @@ export function marketStreamUrl(
     assetClass: AssetClass;
     exchange?: string | null;
   }>,
-): string {
-  const base = API_BASE_URL.replace(/^http/, "ws");
+): Promise<string> {
   const symbols = subscriptions
     .map((item) =>
       [item.symbol, item.assetClass, item.exchange ?? ""]
+        // Keep the trailing exchange only when there is one, so "BTCUSD:crypto"
+        // does not become "BTCUSD:crypto:".
         .filter((part, index) => index < 2 || part !== "")
         .join(":"),
     )
     .join(",");
-  return `${base}/ws/market?${query({ symbols })}`;
+  return websocketUrl("/ws/market", query({ symbols }));
 }

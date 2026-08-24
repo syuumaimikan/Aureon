@@ -1,0 +1,18 @@
+{
+  "name": "aureon-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Aureon native app — desktop and Android",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "android:init": "tauri android init",
+    "android:dev": "tauri android dev",
+    "android:build": "tauri android build --apk",
+    "icons": "tauri icon ../../assets/aureon-icon.png",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

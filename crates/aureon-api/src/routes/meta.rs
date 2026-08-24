@@ -20,6 +20,8 @@ pub struct MetaResponse {
     pub live_trading_enabled: bool,
     pub news_live: bool,
     pub symbol_search_enabled: bool,
+    /// True when this binary also serves the web UI.
+    pub embedded_ui: bool,
     pub stream_interval_seconds: u64,
     pub supported_asset_classes: Vec<AssetClass>,
     pub supported_languages: Vec<&'static str>,
@@ -43,6 +45,7 @@ pub async fn get_meta(State(state): State<Arc<AppState>>) -> Result<Json<MetaRes
         live_trading_enabled: state.live_trading_enabled,
         news_live: state.news_live,
         symbol_search_enabled: state.symbol_search.is_some(),
+        embedded_ui: crate::ui::is_embedded(),
         stream_interval_seconds: state.stream_interval_seconds,
         supported_asset_classes: SUPPORTED_ASSET_CLASSES.to_vec(),
         supported_languages: SUPPORTED_LANGUAGES.to_vec(),
