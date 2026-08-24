@@ -377,11 +377,28 @@ fn describe(
     effective_required: f64,
     contributions: f64,
 ) -> (String, String, Vec<String>, Vec<String>) {
+    // Past a certain point a percentage stops informing anyone. "2,000% a
+    // year" and "155,000,000% a year" are both just "no", and printing the
+    // second one reads as a bug rather than an answer.
+    // Past a certain point a percentage stops informing anyone. "2,000% a year"
+    // and "155,000,000% a year" are both just "no", and printing the second one
+    // reads as a bug rather than an answer.
     let percent = |value: f64| {
-        if value.is_finite() {
-            format!("{:.1}%", value * 100.0)
+        if !value.is_finite() || value > 10.0 {
+            "an impossible return".to_string()
+        } else if value >= 1.0 {
+            format!("about {:.0}% a year", value * 100.0)
         } else {
-            "an impossible".to_string()
+            format!("about {:.1}% a year", value * 100.0)
+        }
+    };
+    let percent_ja = |value: f64| {
+        if !value.is_finite() || value > 10.0 {
+            "実現不可能な利回り".to_string()
+        } else if value >= 1.0 {
+            format!("年率約{:.0}%", value * 100.0)
+        } else {
+            format!("年率約{:.1}%", value * 100.0)
         }
     };
 
@@ -411,10 +428,10 @@ fn describe(
                 percent(effective_required)
             ),
             format!(
-                "{days}日で{:.0}に到達するには年率約{}が必要です。分散されたポートフォリオが\
+                "{days}日で{:.0}に到達するには{}が必要です。分散されたポートフォリオが\
                  歴史的に達成してきた範囲内です。",
                 goal.target_amount,
-                percent(effective_required)
+                percent_ja(effective_required)
             ),
         ),
         Feasibility::Ambitious => (
@@ -425,25 +442,25 @@ fn describe(
                 percent(effective_required)
             ),
             format!(
-                "{days}日で{:.0}に到達するには年率約{}が必要です。達成は可能ですが平均を大きく\
+                "{days}日で{:.0}に到達するには{}が必要です。達成は可能ですが平均を大きく\
                  上回る水準であり、当てにできる前提ではありません。",
                 goal.target_amount,
-                percent(effective_required)
+                percent_ja(effective_required)
             ),
         ),
         Feasibility::Unrealistic => (
             format!(
-                "Reaching {:.0} in {days} days would need about {} a year. Aureon will not \
-                 take the risk that would require, so this plan aims for the best outcome \
-                 its limits allow instead.",
+                "Reaching {:.0} in {days} days would need {}. Aureon will not take the \
+                 risk that would require, so this plan aims for the best outcome its \
+                 limits allow instead.",
                 goal.target_amount,
                 percent(effective_required)
             ),
             format!(
-                "{days}日で{:.0}に到達するには年率約{}が必要です。Aureonはそれに必要なリスクを\
+                "{days}日で{:.0}に到達するには{}が必要です。Aureonはそれに必要なリスクを\
                  取りません。この計画は安全な範囲で最善の結果を目指します。",
                 goal.target_amount,
-                percent(effective_required)
+                percent_ja(effective_required)
             ),
         ),
     };
@@ -459,9 +476,9 @@ fn describe(
                 percent(effective_required)
             ));
             notes_ja.push(format!(
-                "予定している積立{contributions:.0}により、必要な年率は{}から{}に下がります。",
-                percent(required_annualized),
-                percent(effective_required)
+                "予定している積立{contributions:.0}により、必要な利回りは{}から{}に下がります。",
+                percent_ja(required_annualized),
+                percent_ja(effective_required)
             ));
         } else {
             notes_en.push(
@@ -709,8 +726,13 @@ mod tests {
     fn an_unrealistic_goal_says_so_in_its_summary() {
         let assessment = GoalPlanner::assess(&goal(1_000_000.0, 60), 10_000.0, Utc::now());
         assert!(
-            assessment.summary_en.contains("will not"),
+            assessment.summary_en.contains("will not take the"),
             "{}",
+            assessment.summary_en
+        );
+        assert!(
+            assessment.summary_en.contains("impossible return"),
+            "an absurd required return should not be printed as a percentage: {}",
             assessment.summary_en
         );
         assert!(assessment

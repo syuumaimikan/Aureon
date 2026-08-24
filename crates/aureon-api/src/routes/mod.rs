@@ -3,6 +3,7 @@ pub mod backtest;
 pub mod calendar;
 pub mod dashboard;
 pub mod forecast;
+pub mod goals;
 pub mod health;
 pub mod instruments;
 pub mod market;
@@ -12,11 +13,12 @@ pub mod news;
 pub mod paper_trading;
 pub mod search;
 pub mod stream;
+pub mod strategies;
 pub mod trading;
 
 use crate::state::AppState;
 use axum::{
-    routing::{get, post},
+    routing::{delete, get, post},
     Router,
 };
 use std::sync::Arc;
@@ -79,6 +81,32 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
             "/api/v1/backtests/model-leaderboard",
             get(backtest::get_backtest_model_leaderboard),
         )
+        // Bots
+        .route("/api/v1/strategies", get(strategies::list_strategies))
+        .route("/api/v1/strategies", post(strategies::save_strategy))
+        .route(
+            "/api/v1/strategies/validate",
+            post(strategies::validate_strategy),
+        )
+        .route(
+            "/api/v1/strategies/evaluate",
+            post(strategies::evaluate_draft),
+        )
+        .route("/api/v1/strategies/:id", get(strategies::get_strategy))
+        .route("/api/v1/strategies/:id", delete(strategies::delete_strategy))
+        .route(
+            "/api/v1/strategies/:id/evaluate",
+            get(strategies::evaluate_strategy),
+        )
+        .route(
+            "/api/v1/strategies/:id/execute",
+            post(strategies::execute_strategy),
+        )
+        // Goals and projection
+        .route("/api/v1/portfolio/projection", get(goals::project_portfolio))
+        .route("/api/v1/goals", get(goals::list_goals))
+        .route("/api/v1/goals", post(goals::save_goal))
+        .route("/api/v1/goals/assess", post(goals::assess_goal))
         // Trading desk
         .route("/api/v1/trading/mode", get(trading::get_trading_mode))
         .route("/api/v1/trading/account", get(trading::get_account))

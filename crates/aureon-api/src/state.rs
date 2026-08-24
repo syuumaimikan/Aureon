@@ -3,6 +3,7 @@ use aureon_market::{MarketDataService, SymbolSearchProvider};
 use aureon_ml::CustomModelRegistry;
 use aureon_news::LiveFeedClient;
 use aureon_paper_trading::PaperAccount;
+use aureon_strategy::{FinancialGoal, Strategy};
 use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use std::{collections::HashMap, sync::Arc};
@@ -59,6 +60,14 @@ pub struct AppState {
     pub candle_cache: Arc<Mutex<HashMap<String, CachedCandles>>>,
     pub quote_cache: Arc<Mutex<HashMap<String, CachedQuote>>>,
     pub news_cache: Arc<Mutex<HashMap<String, CachedBriefing>>>,
+    /// Bots the user saved, by id.
+    ///
+    /// In memory for now: these belong to an account, and accounts are not
+    /// built yet. Persisting them per-process would create data that silently
+    /// belongs to whoever happens to be using the machine.
+    pub strategies: Arc<Mutex<HashMap<String, Strategy>>>,
+    /// Saved financial goals, by id.
+    pub goals: Arc<Mutex<HashMap<String, FinancialGoal>>>,
 }
 
 /// Everything `AppState::new` needs, grouped so the constructor does not take
@@ -104,6 +113,8 @@ impl AppState {
             candle_cache: Arc::new(Mutex::new(HashMap::new())),
             quote_cache: Arc::new(Mutex::new(HashMap::new())),
             news_cache: Arc::new(Mutex::new(HashMap::new())),
+            strategies: Arc::new(Mutex::new(HashMap::new())),
+            goals: Arc::new(Mutex::new(HashMap::new())),
         })
     }
 }

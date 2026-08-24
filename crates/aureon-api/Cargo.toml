@@ -30,6 +30,7 @@ aureon-backtest = { path = "../aureon-backtest" }
 aureon-paper-trading = { path = "../aureon-paper-trading" }
 aureon-news = { path = "../aureon-news" }
 aureon-ml = { path = "../aureon-ml" }
+aureon-strategy = { path = "../aureon-strategy" }
 tokio.workspace = true
 axum.workspace = true
 tower-http.workspace = true
