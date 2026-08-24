@@ -1,5 +1,6 @@
 pub mod analysis;
 pub mod backtest;
+pub mod calendar;
 pub mod dashboard;
 pub mod forecast;
 pub mod health;
@@ -30,6 +31,9 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
         .route("/api/v1/market/candles", get(market::get_candles))
         .route("/api/v1/market/search", get(search::search_symbols))
         .route("/api/v1/market/catalog", get(search::get_catalog))
+        .route("/api/v1/market/status", get(calendar::get_market_status))
+        .route("/api/v1/market/board", get(calendar::get_market_board))
+        .route("/api/v1/market/holidays", get(calendar::get_holidays))
         .route("/api/v1/market/sync", post(market::sync_candles))
         .route("/api/v1/market/sync/bulk", post(market::bulk_sync_candles))
         .route("/api/v1/market/sync/history", get(market::get_sync_history))

@@ -49,7 +49,7 @@ before and after rather than hiding the adjustment.
 
 **Trading.** Demo mode fills against real market prices with simulated money —
 correct netting for long and short, fees, slippage, and mark-to-market. Live
-mode requires two independent switches *and* a broker credential; without all
+mode requires two independent switches _and_ a broker credential; without all
 three the server stays in demo and says so.
 
 **Custom models.** `aureon-ml` trains a network on real price history with
@@ -134,11 +134,11 @@ equal to the others.
 
 ## Trading modes
 
-| | Demo | Live |
-|---|---|---|
-| Prices | Real | Real |
-| Money | Simulated | Real |
-| Enabled by | Default | `ENABLE_LIVE_TRADING=true` **and** `AUREON_BROKER_API_KEY` |
+|            | Demo      | Live                                                       |
+| ---------- | --------- | ---------------------------------------------------------- |
+| Prices     | Real      | Real                                                       |
+| Money      | Simulated | Real                                                       |
+| Enabled by | Default   | `ENABLE_LIVE_TRADING=true` **and** `AUREON_BROKER_API_KEY` |
 
 `TRADING_MODE=live` without both switches logs a warning and stays in demo.
 The engine refuses live orders itself, so no route can reach a real fill by
@@ -150,18 +150,18 @@ behaviour, not a placeholder that silently simulates.
 Copy `.env.example` to `.env`. Everything is optional; the defaults run a fully
 working demo-mode instance against live market data.
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `PORT` | `8080` | API port |
-| `MARKET_DATA_PROVIDER` | `yahoo` | `yahoo` or `mock` |
-| `ENABLE_DB_PERSISTENCE` | `false` | PostgreSQL persistence |
-| `TRADING_MODE` | `demo` | `demo` or `live` |
-| `ENABLE_LIVE_TRADING` | `false` | Live routing switch one |
-| `AUREON_BROKER_API_KEY` | — | Live routing switch two |
-| `NEWS_SOURCE` | `live` | `live` or `mock` |
-| `STREAM_INTERVAL_SECONDS` | `5` | Quote push interval |
-| `AUREON_MODEL_ROOT` | `ai/models` | Trained model directory |
-| `AUREON_API_KEY` | — | Protects mutating endpoints |
+| Variable                  | Default     | Purpose                     |
+| ------------------------- | ----------- | --------------------------- |
+| `PORT`                    | `8080`      | API port                    |
+| `MARKET_DATA_PROVIDER`    | `yahoo`     | `yahoo` or `mock`           |
+| `ENABLE_DB_PERSISTENCE`   | `false`     | PostgreSQL persistence      |
+| `TRADING_MODE`            | `demo`      | `demo` or `live`            |
+| `ENABLE_LIVE_TRADING`     | `false`     | Live routing switch one     |
+| `AUREON_BROKER_API_KEY`   | —           | Live routing switch two     |
+| `NEWS_SOURCE`             | `live`      | `live` or `mock`            |
+| `STREAM_INTERVAL_SECONDS` | `5`         | Quote push interval         |
+| `AUREON_MODEL_ROOT`       | `ai/models` | Trained model directory     |
+| `AUREON_API_KEY`          | —           | Protects mutating endpoints |
 
 ## API
 

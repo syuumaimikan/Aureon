@@ -7,14 +7,16 @@
 
 use std::sync::Arc;
 
-use aureon_core::{AssetClass, Candle, InstrumentId, Quote, Timeframe};
+use aureon_core::{
+    AssetClass, Candle, InstrumentId, MarketCalendar, MarketStatus, Quote, Timeframe,
+};
 use aureon_market::find_symbol;
 use aureon_ml::CUSTOM_MODEL_KEY;
 use aureon_news::NewsSignal;
 use aureon_portfolio::PortfolioEngine;
 use aureon_prediction::{
     apply_news_context, ChartForecast, ForecastEngine, NewsAdjustment, NewsContext,
-    PredictionModelKey, SessionCalendar,
+    PredictionModelKey,
 };
 use axum::{
     extract::{Query, State},
@@ -69,6 +71,10 @@ pub struct ForecastResponse {
     pub comparison: aureon_prediction::PredictionComparison,
     pub news_signal: Option<NewsSignal>,
     pub news_adjustment: NewsAdjustment,
+    /// Whether the exchange is trading right now, and when it next opens or
+    /// closes. Included here so the chart never has to guess whether the last
+    /// candle is live or hours old.
+    pub market_status: MarketStatus,
 }
 
 /// Historical candles plus the AI's projected continuation.
@@ -178,12 +184,13 @@ pub async fn get_forecast(
     let (adjusted_prediction, news_adjustment) =
         apply_news_context(&ensemble.decision.prediction, context);
 
+    let calendar = MarketCalendar::for_instrument(asset_class, instrument.exchange.as_deref());
     let forecast = ForecastEngine::project(
         &candles,
         &adjusted_prediction,
         timeframe,
         horizon_steps,
-        SessionCalendar::for_asset_class(asset_class),
+        calendar,
     )
     .ok_or_else(|| {
         ApiError::ServiceUnavailable(
@@ -219,6 +226,7 @@ pub async fn get_forecast(
         comparison: ensemble.comparison,
         news_signal,
         news_adjustment,
+        market_status: calendar.status(),
     }))
 }
 

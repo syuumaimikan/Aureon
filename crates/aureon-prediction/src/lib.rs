@@ -3,7 +3,7 @@ pub mod news_context;
 
 pub use forecast::{
     ChartForecast, ForecastCandle, ForecastEngine, ForecastNarrative, ForecastPoint,
-    ForecastScenario, SessionCalendar,
+    ForecastScenario,
 };
 pub use news_context::{apply_news_context, NewsAdjustment, NewsContext};
 

@@ -7,7 +7,9 @@
 
 use std::sync::Arc;
 
-use aureon_core::{decimal_to_f64, AssetClass, OrderType, TradeSide, TradingMode};
+use aureon_core::{
+    decimal_to_f64, AssetClass, MarketCalendar, MarketPhase, OrderType, TradeSide, TradingMode,
+};
 use aureon_paper_trading::{
     OrderSource, OrderRequest, PaperAccount, PaperTradingEngine, TradingError,
 };
@@ -51,6 +53,11 @@ pub struct PlaceOrderResponse {
     pub mode: TradingMode,
     /// Live price the fill was based on.
     pub quote_price: f64,
+    /// Whether the exchange was trading when this filled.
+    pub market_open: bool,
+    /// Set when the fill used a price the market is not currently making.
+    pub stale_price_warning: Option<String>,
+    pub stale_price_warning_ja: Option<String>,
     pub order: aureon_paper_trading::PaperOrder,
     pub position: Option<aureon_paper_trading::PaperPosition>,
     pub account: PaperAccount,
@@ -165,6 +172,7 @@ pub async fn place_order(
         )));
     }
 
+    let instrument_for_status = instrument.clone();
     let mut account = load_paper_account(&state).await?;
     let receipt = PaperTradingEngine::place_order(
         &mut account,
@@ -183,10 +191,15 @@ pub async fn place_order(
 
     save_paper_account(&state, &account).await?;
 
+    let (market_open, warning_en, warning_ja) = closed_market_warning(&instrument_for_status);
+
     Ok(Json(PlaceOrderResponse {
         status: "filled",
         mode,
         quote_price,
+        market_open,
+        stale_price_warning: warning_en,
+        stale_price_warning_ja: warning_ja,
         order: receipt.order,
         position: receipt.position,
         account,
@@ -217,6 +230,7 @@ pub async fn close_position(
         )));
     }
 
+    let instrument_for_status = instrument.clone();
     let mut account = load_paper_account(&state).await?;
     let receipt = PaperTradingEngine::close_position(
         &mut account,
@@ -229,10 +243,15 @@ pub async fn close_position(
 
     save_paper_account(&state, &account).await?;
 
+    let (market_open, warning_en, warning_ja) = closed_market_warning(&instrument_for_status);
+
     Ok(Json(PlaceOrderResponse {
         status: "closed",
         mode,
         quote_price,
+        market_open,
+        stale_price_warning: warning_en,
+        stale_price_warning_ja: warning_ja,
         order: receipt.order,
         position: receipt.position,
         account,
@@ -255,6 +274,47 @@ fn resolve_mode(state: &AppState, requested: Option<&str>) -> Result<TradingMode
     }
 
     Ok(mode)
+}
+
+/// Warn when a demo fill used a price the market is not currently making.
+///
+/// Silently filling at a stale weekend price would make demo results look
+/// achievable when they are not, so the response says so explicitly.
+fn closed_market_warning(
+    instrument: &aureon_core::InstrumentId,
+) -> (bool, Option<String>, Option<String>) {
+    let calendar =
+        MarketCalendar::for_instrument(instrument.asset_class, instrument.exchange.as_deref());
+    let status = calendar.status();
+
+    if status.is_open {
+        return (true, None, None);
+    }
+
+    let phase = match status.phase {
+        MarketPhase::Break => "on a midday break",
+        MarketPhase::Holiday => "closed for a holiday",
+        MarketPhase::Weekend => "closed for the weekend",
+        _ => "closed",
+    };
+    let phase_ja = match status.phase {
+        MarketPhase::Break => "昼休み中",
+        MarketPhase::Holiday => "休場日",
+        MarketPhase::Weekend => "週末休場中",
+        _ => "時間外",
+    };
+
+    (
+        false,
+        Some(format!(
+            "{} is {phase}. This fill used the last traded price, which may be stale.",
+            calendar.display_name()
+        )),
+        Some(format!(
+            "{}は{phase_ja}です。この約定は直近の取引価格を使用しており、現在の実勢と異なる可能性があります。",
+            calendar.display_name()
+        )),
+    )
 }
 
 fn map_trading_error(error: TradingError) -> ApiError {

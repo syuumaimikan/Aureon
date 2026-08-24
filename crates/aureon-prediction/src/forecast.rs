@@ -12,62 +12,11 @@
 //! is why the band fans out with the square root of time instead of linearly.
 
 use aureon_core::{
-    candle_closes_to_f64, decimal_to_f64, AiPrediction, AssetClass, Candle,
-    DirectionalProbabilities, InstrumentId, SignalDirection, Timeframe,
+    candle_closes_to_f64, decimal_to_f64, AiPrediction, Candle, DirectionalProbabilities,
+    InstrumentId, MarketCalendar, SessionWindow, SignalDirection, Timeframe,
 };
-use chrono::{DateTime, Datelike, Duration, Utc, Weekday};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-
-/// When a market is open, for the purpose of placing future bars.
-///
-/// Without this a daily stock forecast puts bars on Saturday and Sunday, and
-/// the chart shows a projection for days the exchange is shut.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SessionCalendar {
-    /// Trades every day: crypto.
-    Continuous,
-    /// Weekdays only: equities, ETFs, indices, FX, and futures.
-    ///
-    /// Exchange holidays are not modelled — that needs a per-venue calendar,
-    /// and being off by one holiday is far less wrong than drawing weekends.
-    Weekdays,
-}
-
-impl SessionCalendar {
-    /// The calendar an asset class trades on.
-    pub fn for_asset_class(asset_class: AssetClass) -> Self {
-        match asset_class {
-            AssetClass::Crypto => Self::Continuous,
-            AssetClass::Stock
-            | AssetClass::Etf
-            | AssetClass::Forex
-            | AssetClass::Commodity
-            | AssetClass::Index => Self::Weekdays,
-        }
-    }
-
-    fn is_open(&self, timestamp: DateTime<Utc>) -> bool {
-        match self {
-            Self::Continuous => true,
-            Self::Weekdays => !matches!(timestamp.weekday(), Weekday::Sat | Weekday::Sun),
-        }
-    }
-
-    /// Advance `from` by `bar_seconds`, skipping over any closed days.
-    fn next_bar(&self, from: DateTime<Utc>, bar_seconds: i64) -> DateTime<Utc> {
-        let mut candidate = from + Duration::seconds(bar_seconds);
-        // A whole weekend is at most two skips for daily bars, but intraday
-        // bars need many; cap the walk so a bad calendar cannot spin forever.
-        for _ in 0..(2 * 24 * 60) {
-            if self.is_open(candidate) {
-                return candidate;
-            }
-            candidate += Duration::seconds(bar_seconds);
-        }
-        candidate
-    }
-}
 
 /// One future bar of the projected distribution.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -135,7 +84,10 @@ pub struct ChartForecast {
     pub horizon_steps: u32,
     pub horizon_minutes: u32,
     pub bar_seconds: i64,
-    pub session: SessionCalendar,
+    /// Calendar the future bars were placed on.
+    pub calendar: MarketCalendar,
+    /// The sessions the projection spans, so the chart can shade them.
+    pub projected_sessions: Vec<SessionWindow>,
     pub points: Vec<ForecastPoint>,
     pub candles: Vec<ForecastCandle>,
     pub scenarios: Vec<ForecastScenario>,
@@ -166,7 +118,7 @@ impl ForecastEngine {
         prediction: &AiPrediction,
         timeframe: Timeframe,
         horizon_steps: u32,
-        session: SessionCalendar,
+        calendar: MarketCalendar,
     ) -> Option<ChartForecast> {
         if candles.len() < 5 || horizon_steps == 0 {
             return None;
@@ -202,7 +154,7 @@ impl ForecastEngine {
             let elapsed = step as f64;
             let spread = effective_sigma * elapsed.sqrt();
             let median = anchor_price * (drift_per_bar * elapsed).exp();
-            timestamp = session.next_bar(timestamp, bar_seconds);
+            timestamp = calendar.next_bar_time(timestamp, bar_seconds);
 
             let point = ForecastPoint {
                 timestamp,
@@ -228,9 +180,26 @@ impl ForecastEngine {
             points.push(point);
         }
 
+        // The distinct sessions the projected bars fall in, so the chart can
+        // show where one trading day ends and the next begins.
+        let mut projected_sessions: Vec<SessionWindow> = Vec::new();
+        for point in &points {
+            if let Some(session) = calendar.session_at(point.timestamp) {
+                if !projected_sessions.contains(&session) {
+                    projected_sessions.push(session);
+                }
+            }
+        }
+
         let scenarios = build_scenarios(&points, anchor_price);
-        let horizon_minutes =
-            ((bar_seconds * horizon_steps as i64) / 60).clamp(1, u32::MAX as i64) as u32;
+        // Skipping closures stretches the projection in wall-clock terms, so
+        // the reported horizon comes from the real span rather than from
+        // bar_seconds * steps, which would understate an overnight gap.
+        let horizon_minutes = points
+            .last()
+            .map(|point| (point.timestamp - last.timestamp).num_minutes())
+            .unwrap_or(0)
+            .clamp(1, i64::from(u32::MAX)) as u32;
         let narrative = build_narrative(
             prediction,
             anchor_price,
@@ -248,7 +217,8 @@ impl ForecastEngine {
             horizon_steps,
             horizon_minutes,
             bar_seconds,
-            session,
+            calendar,
+            projected_sessions,
             points,
             candles: candles_out,
             scenarios,
@@ -425,8 +395,8 @@ fn build_narrative(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aureon_core::PredictionInterval;
-    use chrono::TimeZone;
+    use aureon_core::{AssetClass, PredictionInterval};
+    use chrono::{Datelike, Duration, TimeZone, Weekday};
     use rust_decimal::Decimal;
     use uuid::Uuid;
 
@@ -481,7 +451,7 @@ mod tests {
                 &prediction(0.02, 0.7),
                 Timeframe::M5,
                 12,
-                SessionCalendar::Continuous,
+                MarketCalendar::Continuous,
             )
                 .expect("forecast should build");
 
@@ -499,7 +469,7 @@ mod tests {
             &prediction(0.01, 0.7),
             Timeframe::M5,
             3,
-            SessionCalendar::Continuous,
+            MarketCalendar::Continuous,
         )
             .expect("forecast should build");
 
@@ -516,7 +486,7 @@ mod tests {
             &prediction(0.05, 0.7),
             Timeframe::M5,
             10,
-            SessionCalendar::Continuous,
+            MarketCalendar::Continuous,
         )
             .expect("forecast should build");
 
@@ -535,7 +505,7 @@ mod tests {
                 &prediction(0.01, 0.6),
                 Timeframe::M5,
                 10,
-                SessionCalendar::Continuous,
+                MarketCalendar::Continuous,
             )
                 .expect("forecast should build");
 
@@ -559,7 +529,7 @@ mod tests {
             &prediction(-0.03, 0.6),
             Timeframe::M5,
             8,
-            SessionCalendar::Continuous,
+            MarketCalendar::Continuous,
         )
             .expect("forecast should build");
 
@@ -574,7 +544,7 @@ mod tests {
                 &prediction(0.01, 0.6),
                 Timeframe::M5,
                 5,
-                SessionCalendar::Continuous,
+                MarketCalendar::Continuous,
             )
             .is_none()
         );
@@ -595,7 +565,7 @@ mod tests {
                 &prediction(0.01, 0.6),
                 Timeframe::M5,
                 6,
-                SessionCalendar::Continuous,
+                MarketCalendar::Continuous,
             )
                 .expect("forecast should build");
 
@@ -612,19 +582,14 @@ mod tests {
 
         assert!(bullish.end_price > bearish.end_price);
     }
-    #[test]
-    fn weekday_calendar_skips_weekends() {
-        // Friday 2026-08-21, daily bars.
-        let friday = chrono::Utc
-            .with_ymd_and_hms(2026, 8, 21, 20, 0, 0)
-            .single()
-            .expect("fixed timestamp should be valid");
-        let history = (0..30)
+    /// Build a daily history ending on `anchor`, one bar per calendar day.
+    fn daily_history(anchor: DateTime<Utc>, count: i64) -> Vec<Candle> {
+        (0..count)
             .map(|index| {
                 let price = 100.0 + index as f64 * 0.4;
                 let decimal = Decimal::from_str_exact(&format!("{price:.4}")).unwrap();
                 Candle {
-                    timestamp: friday - Duration::days(29 - index),
+                    timestamp: anchor - Duration::days(count - 1 - index),
                     open: decimal,
                     high: decimal,
                     low: decimal,
@@ -632,71 +597,169 @@ mod tests {
                     volume: Decimal::new(1_000, 0),
                 }
             })
-            .collect::<Vec<_>>();
+            .collect()
+    }
 
+    /// Five-minute history ending on `anchor`.
+    fn intraday_history(anchor: DateTime<Utc>, count: i64) -> Vec<Candle> {
+        (0..count)
+            .map(|index| {
+                let price = 3_000.0 + index as f64 * 2.0;
+                let decimal = Decimal::from_str_exact(&format!("{price:.4}")).unwrap();
+                Candle {
+                    timestamp: anchor - Duration::minutes((count - 1 - index) * 5),
+                    open: decimal,
+                    high: decimal,
+                    low: decimal,
+                    close: decimal,
+                    volume: Decimal::new(1_000, 0),
+                }
+            })
+            .collect()
+    }
+
+    fn at(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Utc> {
+        chrono::Utc
+            .with_ymd_and_hms(year, month, day, hour, minute, 0)
+            .single()
+            .expect("fixed timestamp should be valid")
+    }
+
+    #[test]
+    fn us_daily_forecast_skips_weekends() {
+        // Friday 2026-08-21, 09:30 ET.
         let forecast = ForecastEngine::project(
-            &history,
+            &daily_history(at(2026, 8, 21, 13, 30), 30),
             &prediction(0.01, 0.6),
             Timeframe::D1,
             5,
-            SessionCalendar::Weekdays,
+            MarketCalendar::UnitedStates,
         )
         .expect("forecast should build");
 
         for point in &forecast.points {
             assert!(
-                !matches!(point.timestamp.weekday(), Weekday::Sat | Weekday::Sun),
-                "forecast placed a bar on {}",
+                MarketCalendar::UnitedStates.is_open(point.timestamp),
+                "forecast placed a bar at {}, when the market is shut",
                 point.timestamp
             );
         }
-        // Friday + 1 trading day is Monday, not Saturday.
         assert_eq!(forecast.points[0].timestamp.weekday(), Weekday::Mon);
     }
 
     #[test]
-    fn continuous_calendar_keeps_weekend_bars() {
-        let saturday = chrono::Utc
-            .with_ymd_and_hms(2026, 8, 21, 20, 0, 0)
-            .single()
-            .expect("fixed timestamp should be valid");
-        let history = (0..30)
-            .map(|index| {
-                let price = 100.0 + index as f64 * 0.4;
-                let decimal = Decimal::from_str_exact(&format!("{price:.4}")).unwrap();
-                Candle {
-                    timestamp: saturday - Duration::days(29 - index),
-                    open: decimal,
-                    high: decimal,
-                    low: decimal,
-                    close: decimal,
-                    volume: Decimal::new(1_000, 0),
-                }
-            })
-            .collect::<Vec<_>>();
-
+    fn us_daily_forecast_steps_over_a_holiday() {
+        // Wednesday 2026-11-25, the day before Thanksgiving.
         let forecast = ForecastEngine::project(
-            &history,
+            &daily_history(at(2026, 11, 25, 14, 30), 30),
             &prediction(0.01, 0.6),
             Timeframe::D1,
             3,
-            SessionCalendar::Continuous,
+            MarketCalendar::UnitedStates,
         )
         .expect("forecast should build");
 
-        // Crypto trades every day, so the next bar is simply the next day.
-        assert_eq!(forecast.points[0].timestamp, saturday + Duration::days(1));
+        let days: Vec<_> = forecast
+            .points
+            .iter()
+            .map(|point| point.timestamp.date_naive())
+            .collect();
+
+        let thanksgiving = chrono::NaiveDate::from_ymd_opt(2026, 11, 26).unwrap();
+        assert!(
+            !days.contains(&thanksgiving),
+            "forecast projected through Thanksgiving: {days:?}"
+        );
+        assert_eq!(
+            days[0],
+            chrono::NaiveDate::from_ymd_opt(2026, 11, 27).unwrap()
+        );
     }
 
     #[test]
-    fn calendar_is_chosen_from_the_asset_class() {
-        assert_eq!(
-            SessionCalendar::for_asset_class(AssetClass::Crypto),
-            SessionCalendar::Continuous
+    fn tokyo_intraday_forecast_skips_the_lunch_break() {
+        // 11:00 JST on Monday 2026-08-24 is 02:00 UTC.
+        let forecast = ForecastEngine::project(
+            &intraday_history(at(2026, 8, 24, 2, 0), 40),
+            &prediction(0.01, 0.6),
+            Timeframe::M5,
+            12,
+            MarketCalendar::Tokyo,
+        )
+        .expect("forecast should build");
+
+        for point in &forecast.points {
+            assert!(
+                MarketCalendar::Tokyo.is_open(point.timestamp),
+                "forecast placed a bar at {} outside a session",
+                point.timestamp
+            );
+        }
+
+        // The morning session ends at 11:30 JST (02:30 UTC). The first bar at
+        // or after 03:00 UTC must be the 12:30 JST afternoon open, not a bar
+        // drawn through the break.
+        let after_break = forecast
+            .points
+            .iter()
+            .find(|point| point.timestamp >= at(2026, 8, 24, 3, 0))
+            .map(|point| point.timestamp);
+        assert_eq!(after_break, Some(at(2026, 8, 24, 3, 30)));
+    }
+
+    #[test]
+    fn horizon_minutes_reflects_the_real_span() {
+        // Twelve five-minute bars is an hour of trading, but crossing the
+        // lunch break makes it well over an hour of wall-clock time.
+        let forecast = ForecastEngine::project(
+            &intraday_history(at(2026, 8, 24, 2, 0), 40),
+            &prediction(0.01, 0.6),
+            Timeframe::M5,
+            12,
+            MarketCalendar::Tokyo,
+        )
+        .expect("forecast should build");
+
+        assert!(
+            forecast.horizon_minutes > 60,
+            "expected the lunch break to stretch the horizon, got {}",
+            forecast.horizon_minutes
         );
-        assert_eq!(
-            SessionCalendar::for_asset_class(AssetClass::Stock),
-            SessionCalendar::Weekdays
-        );
+    }
+
+    #[test]
+    fn projected_sessions_are_reported_in_order() {
+        let forecast = ForecastEngine::project(
+            &daily_history(at(2026, 8, 21, 13, 30), 30),
+            &prediction(0.01, 0.6),
+            Timeframe::D1,
+            5,
+            MarketCalendar::UnitedStates,
+        )
+        .expect("forecast should build");
+
+        // Five daily bars land in five distinct trading sessions.
+        assert_eq!(forecast.projected_sessions.len(), 5);
+        assert!(forecast
+            .projected_sessions
+            .windows(2)
+            .all(|pair| pair[0].open < pair[1].open));
+    }
+
+    #[test]
+    fn crypto_projections_run_through_the_weekend() {
+        // Saturday 2026-08-22.
+        let saturday = at(2026, 8, 22, 20, 0);
+        let forecast = ForecastEngine::project(
+            &daily_history(saturday, 30),
+            &prediction(0.01, 0.6),
+            Timeframe::D1,
+            3,
+            MarketCalendar::Continuous,
+        )
+        .expect("forecast should build");
+
+        assert_eq!(forecast.points[0].timestamp, saturday + Duration::days(1));
+        assert_eq!(forecast.calendar, MarketCalendar::Continuous);
     }
 }
