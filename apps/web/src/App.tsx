@@ -1,553 +1,490 @@
-import React, { useState, useEffect } from "react";
-import { AnalysisSummaryCard } from "./components/AnalysisSummaryCard";
-import { BacktestLeaderboardCard } from "./components/BacktestLeaderboardCard";
-import { BacktestModelComparisonCard } from "./components/BacktestModelComparisonCard";
-import { BacktestModelLeaderboardCard } from "./components/BacktestModelLeaderboardCard";
-import { BacktestSummaryCard } from "./components/BacktestSummaryCard";
-import { Header } from "./components/Header";
-import { InstrumentCatalogCard } from "./components/InstrumentCatalogCard";
-import { MobileWatchlistCard } from "./components/MobileWatchlistCard";
-import { MarketPreviewCard } from "./components/MarketPreviewCard";
-import { ModelComparisonCard } from "./components/ModelComparisonCard";
-import { Navigation } from "./components/Navigation";
-import { PaperTradingCard } from "./components/PaperTradingCard";
-import { PredictionWorkbenchCard } from "./components/PredictionWorkbenchCard";
-import { RealtimeQuotesCard } from "./components/RealtimeQuotesCard";
-import { RunHistoryCard } from "./components/RunHistoryCard";
-import { StatusCard } from "./components/StatusCard";
-import { SyncHistoryCard } from "./components/SyncHistoryCard";
-import { getDictionary, SupportedLanguage } from "./i18n";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+
+import { TradingChart } from "./components/chart/TradingChart";
+import { AiInsightPanel } from "./components/workspace/AiInsightPanel";
+import { BacktestPanel } from "./components/workspace/BacktestPanel";
+import { ModelPicker } from "./components/workspace/ModelPicker";
+import { NewsPanel } from "./components/workspace/NewsPanel";
+import { OrderTicket } from "./components/workspace/OrderTicket";
+import { PortfolioPanel } from "./components/workspace/PortfolioPanel";
 import {
-  AnalysisHistoryResponse,
-  AnalysisSignalResponse,
-  ApiMeta,
-  BacktestHistoryResponse,
-  BacktestLeaderboardResponse,
-  BacktestModelComparisonResponse,
-  BacktestModelLeaderboardResponse,
-  BacktestRunResponse,
-  CandleSnapshot,
-  fetchAnalysisHistory,
-  fetchAnalysisPreview,
-  fetchBacktestHistory,
-  fetchBacktestLeaderboard,
-  fetchBacktestModelComparison,
-  fetchBacktestModelLeaderboard,
-  fetchBacktestPreview,
-  fetchHealth,
-  fetchInstrumentCatalog,
-  fetchLiveStockBoard,
-  fetchMeta,
-  fetchPaperTradeHistory,
-  fetchPaperTradingState,
-  fetchSampleCandles,
-  fetchSyncHistory,
-  HealthStatus,
-  InstrumentCatalog,
-  LiveQuoteBoardResponse,
-  PaperTradeHistoryResponse,
-  PaperTradingState,
-  SyncHistoryResponse,
-} from "./services/api";
+  SymbolSearch,
+  type SelectedInstrument,
+} from "./components/workspace/SymbolSearch";
+import { useLiveQuotes } from "./hooks/useLiveQuotes";
+import { getDictionary, type SupportedLanguage } from "./i18n";
+import {
+  ApiError,
+  fetchAccount,
+  fetchForecast,
+  fetchModels,
+  fetchNewsBriefing,
+  fetchTradingMode,
+  normalizeAssetClass,
+  type ForecastResponse,
+  type ModelsResponse,
+  type NewsBriefing,
+  type PaperAccount,
+  type Timeframe,
+  type TradingMode,
+  type TradingModeInfo,
+} from "./services/trading";
+
+const TIMEFRAMES: Timeframe[] = ["m5", "m15", "h1", "h4", "d1", "w1"];
+
+/** Mobile tabs. Desktop shows every panel at once. */
+type MobileTab = "chart" | "ai" | "trade" | "news" | "portfolio" | "backtest";
+
+const DEFAULT_INSTRUMENT: SelectedInstrument = {
+  symbol: "AAPL",
+  assetClass: "stock",
+  exchange: "NASDAQ",
+  displayName: "Apple",
+  displayNameJa: "アップル",
+  venue: "us",
+};
+
+/** Watchlist shown in the ticker strip and subscribed on the live socket. */
+const WATCHLIST: SelectedInstrument[] = [
+  DEFAULT_INSTRUMENT,
+  {
+    symbol: "NVDA",
+    assetClass: "stock",
+    exchange: "NASDAQ",
+    displayName: "NVIDIA",
+    displayNameJa: "エヌビディア",
+    venue: "us",
+  },
+  {
+    symbol: "7203",
+    assetClass: "stock",
+    exchange: "TSE",
+    displayName: "Toyota Motor",
+    displayNameJa: "トヨタ自動車",
+    venue: "tse",
+  },
+  {
+    symbol: "6758",
+    assetClass: "stock",
+    exchange: "TSE",
+    displayName: "Sony Group",
+    displayNameJa: "ソニーグループ",
+    venue: "tse",
+  },
+  {
+    symbol: "BTCUSD",
+    assetClass: "crypto",
+    exchange: null,
+    displayName: "Bitcoin",
+    displayNameJa: "ビットコイン",
+    venue: "crypto",
+  },
+  {
+    symbol: "ETHUSD",
+    assetClass: "crypto",
+    exchange: null,
+    displayName: "Ethereum",
+    displayNameJa: "イーサリアム",
+    venue: "crypto",
+  },
+];
 
 export const App: React.FC = () => {
-  const [lang, setLang] = useState<SupportedLanguage>("en");
-  const [activeTab, setActiveTab] = useState<string>("dashboard");
-  const [health, setHealth] = useState<HealthStatus | null>(null);
-  const [meta, setMeta] = useState<ApiMeta | null>(null);
-  const [marketSnapshot, setMarketSnapshot] = useState<CandleSnapshot | null>(
-    null,
+  const [language, setLanguage] = useState<SupportedLanguage>("en");
+  const [instrument, setInstrument] =
+    useState<SelectedInstrument>(DEFAULT_INSTRUMENT);
+  const [timeframe, setTimeframe] = useState<Timeframe>("d1");
+  const [model, setModel] = useState("ensemble");
+  const [horizonSteps, setHorizonSteps] = useState(24);
+  const [showForecast, setShowForecast] = useState(true);
+  const [showVolume, setShowVolume] = useState(true);
+  const [mobileTab, setMobileTab] = useState<MobileTab>("chart");
+
+  const [forecast, setForecast] = useState<ForecastResponse | null>(null);
+  const [briefing, setBriefing] = useState<NewsBriefing | null>(null);
+  const [account, setAccount] = useState<PaperAccount | null>(null);
+  const [models, setModels] = useState<ModelsResponse | null>(null);
+  const [modeInfo, setModeInfo] = useState<TradingModeInfo | null>(null);
+  const [mode, setMode] = useState<TradingMode>("demo");
+
+  const [loadingChart, setLoadingChart] = useState(true);
+  const [loadingNews, setLoadingNews] = useState(true);
+  const [chartError, setChartError] = useState<string | null>(null);
+
+  const t = getDictionary(language);
+  const locale = language === "ja" ? "ja-JP" : "en-US";
+
+  const watchSubscriptions = useMemo(
+    () =>
+      WATCHLIST.map((item) => ({
+        symbol: item.symbol,
+        assetClass: item.assetClass,
+        exchange: item.exchange,
+      })),
+    [],
   );
-  const [instrumentCatalog, setInstrumentCatalog] =
-    useState<InstrumentCatalog | null>(null);
-  const [analysisSummary, setAnalysisSummary] =
-    useState<AnalysisSignalResponse | null>(null);
-  const [backtestSummary, setBacktestSummary] =
-    useState<BacktestRunResponse | null>(null);
-  const [backtestLeaderboard, setBacktestLeaderboard] =
-    useState<BacktestLeaderboardResponse | null>(null);
-  const [backtestModelComparison, setBacktestModelComparison] =
-    useState<BacktestModelComparisonResponse | null>(null);
-  const [backtestModelLeaderboard, setBacktestModelLeaderboard] =
-    useState<BacktestModelLeaderboardResponse | null>(null);
-  const [paperTradingState, setPaperTradingState] =
-    useState<PaperTradingState | null>(null);
-  const [syncHistory, setSyncHistory] = useState<SyncHistoryResponse | null>(
-    null,
-  );
-  const [analysisHistory, setAnalysisHistory] =
-    useState<AnalysisHistoryResponse | null>(null);
-  const [backtestHistory, setBacktestHistory] =
-    useState<BacktestHistoryResponse | null>(null);
-  const [paperTradeHistory, setPaperTradeHistory] =
-    useState<PaperTradeHistoryResponse | null>(null);
-  const [liveStockBoard, setLiveStockBoard] =
-    useState<LiveQuoteBoardResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { quotes, connected } = useLiveQuotes(watchSubscriptions);
 
-  const t = getDictionary(lang);
+  const loadChart = useCallback(async () => {
+    setLoadingChart(true);
+    setChartError(null);
+    try {
+      const response = await fetchForecast({
+        symbol: instrument.symbol,
+        assetClass: instrument.assetClass,
+        exchange: instrument.exchange,
+        timeframe,
+        limit: 300,
+        horizonSteps,
+        model,
+        language,
+        includeNews: true,
+      });
+      setForecast(response);
+    } catch (caught) {
+      setForecast(null);
+      setChartError(
+        caught instanceof ApiError ? caught.message : String(caught),
+      );
+    } finally {
+      setLoadingChart(false);
+    }
+  }, [instrument, timeframe, horizonSteps, model, language]);
 
-  const refreshBackendStatus = async () => {
-    const results = await Promise.allSettled([
-      fetchHealth(),
-      fetchMeta(),
-      fetchSampleCandles(),
-      fetchInstrumentCatalog(),
-      fetchAnalysisPreview(),
-      fetchBacktestPreview(),
-      fetchPaperTradingState(),
-      fetchSyncHistory(),
-      fetchAnalysisHistory(),
-      fetchBacktestHistory(),
-      fetchBacktestLeaderboard(),
-      fetchBacktestModelComparison(),
-      fetchBacktestModelLeaderboard(),
-      fetchPaperTradeHistory(),
-      fetchLiveStockBoard(),
-    ]);
-
-    const [
-      healthResult,
-      metaResult,
-      candleResult,
-      catalogResult,
-      analysisResult,
-      backtestResult,
-      paperTradingResult,
-      syncHistoryResult,
-      analysisHistoryResult,
-      backtestHistoryResult,
-      backtestLeaderboardResult,
-      backtestModelComparisonResult,
-      backtestModelLeaderboardResult,
-      paperTradeHistoryResult,
-      liveStockBoardResult,
-    ] = results;
-
-    setHealth(healthResult.status === "fulfilled" ? healthResult.value : null);
-    setMeta(metaResult.status === "fulfilled" ? metaResult.value : null);
-    setMarketSnapshot(
-      candleResult.status === "fulfilled" ? candleResult.value : null,
-    );
-    setInstrumentCatalog(
-      catalogResult.status === "fulfilled" ? catalogResult.value : null,
-    );
-    setAnalysisSummary(
-      analysisResult.status === "fulfilled" ? analysisResult.value : null,
-    );
-    setBacktestSummary(
-      backtestResult.status === "fulfilled" ? backtestResult.value : null,
-    );
-    setPaperTradingState(
-      paperTradingResult.status === "fulfilled"
-        ? paperTradingResult.value
-        : null,
-    );
-    setSyncHistory(
-      syncHistoryResult.status === "fulfilled" ? syncHistoryResult.value : null,
-    );
-    setAnalysisHistory(
-      analysisHistoryResult.status === "fulfilled"
-        ? analysisHistoryResult.value
-        : null,
-    );
-    setBacktestHistory(
-      backtestHistoryResult.status === "fulfilled"
-        ? backtestHistoryResult.value
-        : null,
-    );
-    setBacktestLeaderboard(
-      backtestLeaderboardResult.status === "fulfilled"
-        ? backtestLeaderboardResult.value
-        : null,
-    );
-    setBacktestModelComparison(
-      backtestModelComparisonResult.status === "fulfilled"
-        ? backtestModelComparisonResult.value
-        : null,
-    );
-    setBacktestModelLeaderboard(
-      backtestModelLeaderboardResult.status === "fulfilled"
-        ? backtestModelLeaderboardResult.value
-        : null,
-    );
-    setPaperTradeHistory(
-      paperTradeHistoryResult.status === "fulfilled"
-        ? paperTradeHistoryResult.value
-        : null,
-    );
-    setLiveStockBoard(
-      liveStockBoardResult.status === "fulfilled"
-        ? liveStockBoardResult.value
-        : null,
-    );
-
-    const errors: string[] = [];
-    const resultEntries: Array<{
-      label: string;
-      result: PromiseSettledResult<unknown>;
-    }> = [
-      { label: "health", result: healthResult },
-      { label: "meta", result: metaResult },
-      { label: "market preview", result: candleResult },
-      { label: "instrument catalog", result: catalogResult },
-      { label: "analysis summary", result: analysisResult },
-      { label: "backtest summary", result: backtestResult },
-      { label: "paper trading", result: paperTradingResult },
-      { label: "sync history", result: syncHistoryResult },
-      { label: "analysis history", result: analysisHistoryResult },
-      { label: "backtest history", result: backtestHistoryResult },
-      { label: "backtest leaderboard", result: backtestLeaderboardResult },
-      {
-        label: "backtest model comparison",
-        result: backtestModelComparisonResult,
-      },
-      {
-        label: "backtest model leaderboard",
-        result: backtestModelLeaderboardResult,
-      },
-      { label: "paper trade history", result: paperTradeHistoryResult },
-      { label: "live stock board", result: liveStockBoardResult },
-    ];
-
-    resultEntries.forEach(({ label, result }) => {
-      if (result.status === "rejected") {
-        errors.push(
-          `${label}: ${result.reason instanceof Error ? result.reason.message : "Unknown error"}`,
-        );
-      }
-    });
-
-    setError(errors.length > 0 ? errors.join(" | ") : null);
-  };
+  const loadNews = useCallback(async () => {
+    setLoadingNews(true);
+    try {
+      setBriefing(
+        await fetchNewsBriefing({
+          symbol: instrument.symbol,
+          assetClass: instrument.assetClass,
+          exchange: instrument.exchange,
+          language,
+          limit: 12,
+        }),
+      );
+    } catch {
+      setBriefing(null);
+    } finally {
+      setLoadingNews(false);
+    }
+  }, [instrument, language]);
 
   useEffect(() => {
-    const refreshIfVisible = () => {
-      if (!document.hidden) {
-        void refreshBackendStatus();
-      }
-    };
+    void loadChart();
+  }, [loadChart]);
 
-    void refreshBackendStatus();
-    const interval = setInterval(refreshIfVisible, 15000);
-    document.addEventListener("visibilitychange", refreshIfVisible);
+  useEffect(() => {
+    void loadNews();
+  }, [loadNews]);
 
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener("visibilitychange", refreshIfVisible);
-    };
+  useEffect(() => {
+    fetchModels(instrument.symbol, timeframe).then(setModels).catch(() => {});
+  }, [instrument.symbol, timeframe]);
+
+  useEffect(() => {
+    fetchTradingMode()
+      .then((info) => {
+        setModeInfo(info);
+        setMode(info.mode);
+      })
+      .catch(() => {});
+    fetchAccount().then(setAccount).catch(() => {});
   }, []);
 
+  // Refresh the account periodically so unrealized P&L tracks the live tape
+  // even when the user is not trading.
+  useEffect(() => {
+    const handle = window.setInterval(() => {
+      if (!document.hidden) {
+        fetchAccount().then(setAccount).catch(() => {});
+      }
+    }, 20_000);
+    return () => window.clearInterval(handle);
+  }, []);
+
+  const livePrice = quotes[instrument.symbol.toUpperCase()]?.price ?? null;
+  const chartLastClose = forecast?.candles.length
+    ? Number(forecast.candles[forecast.candles.length - 1].close)
+    : null;
+  // Prefer the streamed price; fall back to the chart's last close so the
+  // order ticket still works before the first tick arrives.
+  const referencePrice = livePrice ?? chartLastClose;
+
+  const previousClose =
+    forecast && forecast.candles.length > 1
+      ? Number(forecast.candles[forecast.candles.length - 2].close)
+      : null;
+  const changePct =
+    referencePrice && previousClose && previousClose !== 0
+      ? ((referencePrice - previousClose) / previousClose) * 100
+      : null;
+
+  const instrumentLabel =
+    language === "ja" && instrument.displayNameJa
+      ? instrument.displayNameJa
+      : instrument.displayName;
+
+  const showPanel = (tab: MobileTab) => ({
+    "data-mobile-tab": tab,
+    "data-mobile-active": mobileTab === tab ? "true" : "false",
+  });
+
   return (
-    <div
-      className="app-shell"
-      style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}
-    >
-      <Header
-        language={lang}
-        onLanguageChange={setLang}
-        brand={t.brand}
-        tagline={t.tagline}
-      />
-      <Navigation
-        navItems={t.nav}
-        activeTab={activeTab}
-        onTabSelect={setActiveTab}
-      />
-      <main className="app-main" style={{ padding: "2rem", flex: 1 }}>
-        <h2
-          style={{ fontSize: "1.25rem", fontWeight: 600, marginBottom: "1rem" }}
-        >
-          {t.nav[activeTab as keyof typeof t.nav] || activeTab}
-        </h2>
-        <div
-          className="dashboard-grid"
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(320px, 450px))",
-            gap: "1rem",
-          }}
-        >
-          {(activeTab === "dashboard" || activeTab === "settings") && (
-            <StatusCard
-              status={health}
-              meta={meta}
-              error={error}
-              labels={{
-                backend: t.status.backend,
-                connected: t.status.connected,
-                disconnected: t.status.disconnected,
-                enabled: t.status.enabled,
-                disabled: t.status.disabled,
-                uptime: t.status.uptime,
-                version: t.status.version,
-                environment: t.status.environment,
-                languages: t.status.languages,
-                assetClasses: t.status.assetClasses,
-                database: t.status.database,
-                marketData: t.status.marketData,
-                auth: t.status.auth,
-                paper: t.status.paper,
-                autoSync: t.status.autoSync,
-              }}
-            />
-          )}
-
-          {(activeTab === "dashboard" || activeTab === "markets") && (
-            <MarketPreviewCard
-              snapshot={marketSnapshot}
-              error={error}
-              labels={{
-                title: t.marketPreview.title,
-                source: t.marketPreview.source,
-                symbol: t.marketPreview.symbol,
-                timeframe: t.marketPreview.timeframe,
-                candles: t.marketPreview.candles,
-                latestClose: t.marketPreview.latestClose,
-              }}
-            />
-          )}
-
-          {(activeTab === "dashboard" || activeTab === "markets") && (
-            <RealtimeQuotesCard
-              quotes={liveStockBoard?.items ?? []}
-              error={error}
-              labels={{
-                title: t.realtimeQuotes.title,
-                empty: t.realtimeQuotes.empty,
-                price: t.realtimeQuotes.price,
-                bid: t.realtimeQuotes.bid,
-                ask: t.realtimeQuotes.ask,
-                time: t.realtimeQuotes.time,
-              }}
-            />
-          )}
-
-          {activeTab === "aiAnalysis" && (
-            <PredictionWorkbenchCard
-              labels={{
-                title: t.predictionWorkbench.title,
-                symbol: t.predictionWorkbench.symbol,
-                assetClass: t.predictionWorkbench.assetClass,
-                exchange: t.predictionWorkbench.exchange,
-                timeframe: t.predictionWorkbench.timeframe,
-                horizon: t.predictionWorkbench.horizon,
-                run: t.predictionWorkbench.run,
-                running: t.predictionWorkbench.running,
-                source: t.predictionWorkbench.source,
-                price: t.predictionWorkbench.price,
-                signal: t.predictionWorkbench.signal,
-                confidence: t.predictionWorkbench.confidence,
-                action: t.predictionWorkbench.action,
-                risk: t.predictionWorkbench.risk,
-                presets: t.predictionWorkbench.presets,
-                save: t.predictionWorkbench.save,
-                saved: t.predictionWorkbench.saved,
-              }}
-            />
-          )}
-
-          {(activeTab === "dashboard" || activeTab === "aiAnalysis") && (
-            <MobileWatchlistCard
-              labels={{
-                title: t.mobileWatchlist.title,
-                empty: t.mobileWatchlist.empty,
-                signal: t.mobileWatchlist.signal,
-                confidence: t.mobileWatchlist.confidence,
-                action: t.mobileWatchlist.action,
-                price: t.mobileWatchlist.price,
-                refresh: t.mobileWatchlist.refresh,
-              }}
-            />
-          )}
-
-          {(activeTab === "dashboard" || activeTab === "aiAnalysis") && (
-            <AnalysisSummaryCard
-              summary={analysisSummary}
-              error={error}
-              labels={{
-                title: t.analysisSummary.title,
-                source: t.analysisSummary.source,
-                regime: t.analysisSummary.regime,
-                signal: t.analysisSummary.signal,
-                confidence: t.analysisSummary.confidence,
-                risk: t.analysisSummary.risk,
-                action: t.analysisSummary.action,
-                tradeable: t.analysisSummary.tradeable,
-                yes: t.common.yes,
-                no: t.common.no,
-              }}
-            />
-          )}
-
-          {(activeTab === "dashboard" || activeTab === "aiAnalysis") && (
-            <ModelComparisonCard
-              comparison={analysisSummary?.comparison ?? null}
-              error={error}
-              labels={{
-                title: t.modelComparison.title,
-                primary: t.modelComparison.primary,
-                consensus: t.modelComparison.consensus,
-                agreement: t.modelComparison.agreement,
-                disagreement: t.modelComparison.disagreement,
-                expectedReturn: t.modelComparison.expectedReturn,
-                signal: t.modelComparison.signal,
-                confidence: t.modelComparison.confidence,
-                models: t.modelComparison.models,
-              }}
-            />
-          )}
-
-          {(activeTab === "dashboard" || activeTab === "backtesting") && (
-            <BacktestSummaryCard
-              summary={backtestSummary}
-              error={error}
-              labels={{
-                title: t.backtestSummary.title,
-                source: t.backtestSummary.source,
-                model: t.backtestSummary.model,
-                decisions: t.backtestSummary.decisions,
-                trades: t.backtestSummary.trades,
-                totalReturn: t.backtestSummary.totalReturn,
-                winRate: t.backtestSummary.winRate,
-                maxDrawdown: t.backtestSummary.maxDrawdown,
-                directionalAccuracy: t.backtestSummary.directionalAccuracy,
-                signalCoverage: t.backtestSummary.signalCoverage,
-                averageTradeReturn: t.backtestSummary.averageTradeReturn,
-                profitFactor: t.backtestSummary.profitFactor,
-              }}
-            />
-          )}
-
-          {(activeTab === "dashboard" || activeTab === "backtesting") && (
-            <BacktestLeaderboardCard
-              leaderboard={backtestLeaderboard}
-              error={error}
-              labels={{
-                title: t.backtestLeaderboard.title,
-                empty: t.backtestLeaderboard.empty,
-                symbol: t.backtestLeaderboard.source,
-                model: t.backtestLeaderboard.model,
-                score: t.backtestLeaderboard.score,
-                totalReturn: t.backtestLeaderboard.totalReturn,
-                directionalAccuracy: t.backtestLeaderboard.directionalAccuracy,
-                maxDrawdown: t.backtestLeaderboard.maxDrawdown,
-                benchmarkReturn: t.backtestLeaderboard.benchmarkReturn,
-                excessReturn: t.backtestLeaderboard.excessReturn,
-              }}
-            />
-          )}
-
-          {(activeTab === "dashboard" || activeTab === "backtesting") && (
-            <BacktestModelComparisonCard
-              comparison={backtestModelComparison}
-              error={error}
-              labels={{
-                title: t.backtestModelComparison.title,
-                winner: t.backtestModelComparison.winner,
-                score: t.backtestModelComparison.score,
-                totalReturn: t.backtestModelComparison.totalReturn,
-                directionalAccuracy:
-                  t.backtestModelComparison.directionalAccuracy,
-                profitFactor: t.backtestModelComparison.profitFactor,
-                excessReturn: t.backtestModelComparison.excessReturn,
-              }}
-            />
-          )}
-
-          {(activeTab === "dashboard" || activeTab === "backtesting") && (
-            <BacktestModelLeaderboardCard
-              leaderboard={backtestModelLeaderboard}
-              error={error}
-              labels={{
-                title: t.backtestModelLeaderboard.title,
-                empty: t.backtestModelLeaderboard.empty,
-                model: t.backtestModelLeaderboard.model,
-                score: t.backtestModelLeaderboard.score,
-                totalReturn: t.backtestModelLeaderboard.totalReturn,
-                excessReturn: t.backtestModelLeaderboard.excessReturn,
-              }}
-            />
-          )}
-
-          {(activeTab === "markets" || activeTab === "settings") && (
-            <InstrumentCatalogCard
-              catalog={instrumentCatalog}
-              error={error}
-              labels={{
-                title: t.instrumentCatalog.title,
-                total: t.instrumentCatalog.total,
-                empty: t.instrumentCatalog.empty,
-              }}
-            />
-          )}
-
-          {(activeTab === "dashboard" || activeTab === "portfolio") && (
-            <PaperTradingCard
-              state={paperTradingState}
-              error={error}
-              labels={{
-                title: t.paperTrading.title,
-                cash: t.paperTrading.cash,
-                equity: t.paperTrading.equity,
-                realizedPnl: t.paperTrading.realizedPnl,
-                unrealizedPnl: t.paperTrading.unrealizedPnl,
-                markPrice: t.paperTrading.markPrice,
-                positions: t.paperTrading.positions,
-                orders: t.paperTrading.orders,
-              }}
-            />
-          )}
-
-          {(activeTab === "markets" || activeTab === "settings") && (
-            <SyncHistoryCard
-              history={syncHistory}
-              error={error}
-              labels={{
-                title: t.syncHistory.title,
-                empty: t.syncHistory.empty,
-              }}
-            />
-          )}
-
-          {activeTab === "aiAnalysis" && (
-            <RunHistoryCard
-              title={t.analysisHistory.title}
-              empty={t.analysisHistory.empty}
-              error={error}
-              runs={analysisHistory?.runs ?? []}
-              metricLabel={t.analysisSummary.signal}
-              metricFormatter={(run) => run.decision.prediction.signal}
-            />
-          )}
-
-          {activeTab === "backtesting" && (
-            <RunHistoryCard
-              title={t.backtestHistory.title}
-              empty={t.backtestHistory.empty}
-              error={error}
-              runs={backtestHistory?.runs ?? []}
-              metricLabel={t.backtestSummary.totalReturn}
-              metricFormatter={(run) =>
-                `${(run.result.total_return * 100).toFixed(2)}%`
-              }
-            />
-          )}
-
-          {activeTab === "portfolio" && (
-            <RunHistoryCard
-              title={t.paperTradeHistory.title}
-              empty={t.paperTradeHistory.empty}
-              error={error}
-              runs={paperTradeHistory?.runs ?? []}
-              metricLabel={t.analysisSummary.action}
-              metricFormatter={(run) =>
-                run.decision.allocation.suggested_action
-              }
-            />
-          )}
+    <div className="workspace">
+      <header className="workspace__topbar">
+        <div className="workspace__brand">
+          <span className="workspace__logo">◈</span>
+          <span>{t.brand}</span>
         </div>
+
+        <SymbolSearch
+          current={instrument}
+          language={language}
+          labels={t.symbolSearch}
+          onSelect={setInstrument}
+        />
+
+        <div className="workspace__price">
+          <span className="workspace__price-value mono">
+            {referencePrice !== null
+              ? referencePrice.toLocaleString(locale, {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })
+              : "—"}
+          </span>
+          {changePct !== null && (
+            <span className={changePct >= 0 ? "up" : "down"}>
+              {changePct >= 0 ? "+" : ""}
+              {changePct.toFixed(2)}%
+            </span>
+          )}
+          <span
+            className={`stream-dot ${connected ? "stream-dot--live" : ""}`}
+            title={connected ? t.workspace.streamLive : t.workspace.streamDown}
+          />
+        </div>
+
+        <div className="workspace__topbar-right">
+          <span className={`mode-badge mode-badge--${mode}`}>
+            {mode === "demo" ? t.workspace.demoMode : t.workspace.liveMode}
+          </span>
+          <select
+            className="language-select"
+            value={language}
+            onChange={(event) =>
+              setLanguage(event.target.value as SupportedLanguage)
+            }
+            aria-label="Language"
+          >
+            <option value="en">EN</option>
+            <option value="ja">日本語</option>
+          </select>
+        </div>
+      </header>
+
+      <div className="ticker-strip">
+        {WATCHLIST.map((item) => {
+          const quote = quotes[item.symbol.toUpperCase()];
+          const active = item.symbol === instrument.symbol;
+          return (
+            <button
+              key={item.symbol}
+              type="button"
+              className={`ticker ${active ? "ticker--active" : ""}`}
+              onClick={() => setInstrument(item)}
+            >
+              <span className="ticker__symbol">{item.symbol}</span>
+              <span className="ticker__price mono">
+                {quote ? quote.price.toFixed(2) : "—"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <main className="workspace__body">
+        <section className="workspace__chart-column" {...showPanel("chart")}>
+          <div className="chart-toolbar">
+            <div className="chart-toolbar__group">
+              {TIMEFRAMES.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  className={`chip ${timeframe === option ? "chip--active" : ""}`}
+                  onClick={() => setTimeframe(option)}
+                >
+                  {option.toUpperCase()}
+                </button>
+              ))}
+            </div>
+
+            <ModelPicker
+              models={models}
+              selected={model}
+              symbol={instrument.symbol}
+              timeframe={timeframe}
+              language={language}
+              labels={t.modelPicker}
+              onSelect={setModel}
+            />
+
+            <label className="field field--inline">
+              <span>{t.workspace.horizon}</span>
+              <select
+                value={horizonSteps}
+                onChange={(event) =>
+                  setHorizonSteps(Number(event.target.value))
+                }
+              >
+                {[6, 12, 24, 48, 96].map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="chart-toolbar__group">
+              <button
+                type="button"
+                className={`chip ${showForecast ? "chip--active" : ""}`}
+                onClick={() => setShowForecast((value) => !value)}
+              >
+                {t.workspace.aiForecast}
+              </button>
+              <button
+                type="button"
+                className={`chip ${showVolume ? "chip--active" : ""}`}
+                onClick={() => setShowVolume((value) => !value)}
+              >
+                {t.workspace.volume}
+              </button>
+            </div>
+          </div>
+
+          <div className="chart-title">
+            <strong>{instrument.symbol}</strong>
+            <span className="muted">{instrumentLabel}</span>
+            {forecast && (
+              <span className="muted small">
+                {t.workspace.source}: {forecast.source} ·{" "}
+                {forecast.candles.length} {t.workspace.bars}
+              </span>
+            )}
+          </div>
+
+          {chartError && (
+            <p className="feedback feedback--error">{chartError}</p>
+          )}
+          {loadingChart && !forecast && (
+            <p className="muted">{t.workspace.loadingChart}</p>
+          )}
+
+          <TradingChart
+            candles={forecast?.candles ?? []}
+            forecast={forecast?.forecast ?? null}
+            showForecast={showForecast}
+            showVolume={showVolume}
+            locale={locale}
+            height={480}
+          />
+
+          {showForecast && forecast && (
+            <div className="chart-legend">
+              <span className="chart-legend__item chart-legend__item--real">
+                {t.workspace.legendReal}
+              </span>
+              <span className="chart-legend__item chart-legend__item--median">
+                {t.workspace.legendMedian}
+              </span>
+              <span className="chart-legend__item chart-legend__item--band">
+                {t.workspace.legendBand}
+              </span>
+            </div>
+          )}
+        </section>
+
+        <aside className="workspace__side-column">
+          <div {...showPanel("ai")}>
+            <AiInsightPanel
+              forecast={forecast}
+              language={language}
+              labels={t.aiInsight}
+            />
+          </div>
+
+          <div {...showPanel("trade")}>
+            <OrderTicket
+              instrument={instrument}
+              lastPrice={referencePrice}
+              account={account}
+              modeInfo={modeInfo}
+              mode={mode}
+              labels={t.orderTicket}
+              onAccountChange={setAccount}
+            />
+          </div>
+
+          <div {...showPanel("portfolio")}>
+            <PortfolioPanel
+              account={account}
+              labels={t.portfolio}
+              onSelectSymbol={(symbol, assetClass, exchange) =>
+                setInstrument({
+                  symbol,
+                  assetClass: normalizeAssetClass(assetClass),
+                  exchange,
+                  displayName: symbol,
+                  displayNameJa: null,
+                  venue: "us",
+                })
+              }
+            />
+          </div>
+
+          <div {...showPanel("backtest")}>
+            <BacktestPanel
+              instrument={instrument}
+              timeframe={timeframe}
+              model={model}
+              labels={t.backtest}
+            />
+          </div>
+
+          <div {...showPanel("news")}>
+            <NewsPanel
+              briefing={briefing}
+              loading={loadingNews}
+              labels={t.news}
+              locale={locale}
+            />
+          </div>
+        </aside>
       </main>
+
+      <nav className="mobile-nav">
+        {(
+          [
+            ["chart", t.mobileNav.chart],
+            ["ai", t.mobileNav.ai],
+            ["trade", t.mobileNav.trade],
+            ["portfolio", t.mobileNav.portfolio],
+            ["backtest", t.mobileNav.backtest],
+            ["news", t.mobileNav.news],
+          ] as Array<[MobileTab, string]>
+        ).map(([tab, label]) => (
+          <button
+            key={tab}
+            type="button"
+            className={`mobile-nav__item ${mobileTab === tab ? "is-active" : ""}`}
+            onClick={() => setMobileTab(tab)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
     </div>
   );
 };
