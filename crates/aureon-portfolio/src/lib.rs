@@ -1,3 +1,9 @@
+pub mod projection;
+
+pub use projection::{
+    Holding, PeriodicContribution, ProjectionPoint, ProjectionRequest, ProjectionResult, Projector,
+};
+
 use aureon_core::{AiPrediction, Candle, SignalDirection};
 use aureon_prediction::{
     prediction_for_model_from_comparison, MultiModelPredictor, PredictionComparison,

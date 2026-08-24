@@ -9,4 +9,5 @@ aureon-core = { path = "../aureon-core" }
 aureon-prediction = { path = "../aureon-prediction" }
 aureon-regime = { path = "../aureon-regime" }
 aureon-risk = { path = "../aureon-risk" }
+chrono.workspace = true
 serde.workspace = true

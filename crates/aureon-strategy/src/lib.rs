@@ -22,6 +22,7 @@
 //! That matters most for strategies a user downloaded rather than authored.
 
 pub mod engine;
+pub mod goal;
 pub mod indicator;
 pub mod presets;
 pub mod rules;
@@ -29,6 +30,10 @@ pub mod rules;
 pub use engine::{
     AiSnapshot, Blocker, EvaluationContext, OrderIntent, PositionSnapshot, StrategyDecision,
     StrategyEngine,
+};
+pub use goal::{
+    Feasibility, FinancialGoal, GoalAssessment, GoalPlanner, MAX_POSITION_FRACTION,
+    MAX_RISK_FRACTION_PER_TRADE,
 };
 pub use indicator::Indicator;
 pub use rules::{
