@@ -7,6 +7,8 @@ pub struct RiskReport {
     pub var_95: f64,
     pub cvar_95: f64,
     pub max_drawdown: f64,
+    pub sharpe_ratio: f64,
+    pub sortino_ratio: f64,
     pub risk_score: f64,
     pub allow_trade: bool,
     pub max_position_fraction: f64,
@@ -23,6 +25,8 @@ impl RiskEngine {
                 var_95: 0.0,
                 cvar_95: 0.0,
                 max_drawdown: 0.0,
+                sharpe_ratio: 0.0,
+                sortino_ratio: 0.0,
                 risk_score: 1.0,
                 allow_trade: false,
                 max_position_fraction: 0.0,
@@ -77,6 +81,8 @@ impl RiskEngine {
             }
         }
 
+        let sharpe_ratio = sample_sharpe(&returns);
+        let sortino_ratio = sample_sortino(&returns);
         let risk_score =
             (volatility * 18.0 + max_drawdown.abs() * 4.0 + prediction.uncertainty_entropy)
                 .clamp(0.0, 1.0);
@@ -109,11 +115,54 @@ impl RiskEngine {
             var_95,
             cvar_95,
             max_drawdown,
+            sharpe_ratio,
+            sortino_ratio,
             risk_score,
             allow_trade,
             max_position_fraction,
             reason,
         }
+    }
+}
+
+fn sample_sharpe(returns: &[f64]) -> f64 {
+    if returns.len() < 2 {
+        return 0.0;
+    }
+    let mean = returns.iter().sum::<f64>() / returns.len() as f64;
+    let std = (returns
+        .iter()
+        .map(|value| (value - mean).powi(2))
+        .sum::<f64>()
+        / (returns.len() - 1) as f64)
+        .sqrt();
+    if std.abs() < f64::EPSILON {
+        0.0
+    } else {
+        (mean / std) * (returns.len() as f64).sqrt()
+    }
+}
+
+fn sample_sortino(returns: &[f64]) -> f64 {
+    if returns.len() < 2 {
+        return 0.0;
+    }
+    let mean = returns.iter().sum::<f64>() / returns.len() as f64;
+    let downside: Vec<f64> = returns
+        .iter()
+        .copied()
+        .filter(|value| *value < 0.0)
+        .collect();
+    if downside.is_empty() {
+        return mean.max(0.0) * (returns.len() as f64).sqrt();
+    }
+    let downside_std = (downside.iter().map(|value| value.powi(2)).sum::<f64>()
+        / downside.len() as f64)
+        .sqrt();
+    if downside_std.abs() < f64::EPSILON {
+        0.0
+    } else {
+        (mean / downside_std) * (returns.len() as f64).sqrt()
     }
 }
 

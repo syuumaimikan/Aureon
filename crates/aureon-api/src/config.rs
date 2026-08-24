@@ -16,6 +16,7 @@ pub struct ServerConfig {
     pub api_key: Option<String>,
     pub market_data_provider: String,
     pub market_data_base_url: Option<String>,
+    pub cors_origins: Vec<String>,
 }
 
 impl ServerConfig {
@@ -61,6 +62,16 @@ impl ServerConfig {
             .ok()
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty());
+        let cors_origins = env::var("AUREON_CORS_ORIGINS")
+            .ok()
+            .map(|value| {
+                value
+                    .split(',')
+                    .map(|item| item.trim().to_string())
+                    .filter(|item| !item.is_empty())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
 
         Self {
             host,
@@ -76,6 +87,7 @@ impl ServerConfig {
             api_key,
             market_data_provider,
             market_data_base_url,
+            cors_origins,
         }
     }
 }

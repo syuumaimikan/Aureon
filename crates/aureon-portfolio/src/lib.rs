@@ -3,7 +3,7 @@ use aureon_prediction::{
     prediction_for_model_from_comparison, MultiModelPredictor, PredictionComparison,
     PredictionInput, PredictionModelKey,
 };
-use aureon_regime::{RegimeAssessment, RegimeDetector};
+use aureon_regime::{RegimeAssessment, RegimeDetector, RegimeLabel};
 use aureon_risk::{RiskEngine, RiskReport};
 use serde::{Deserialize, Serialize};
 
@@ -24,11 +24,18 @@ pub struct AllocationPlan {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DecisionExplanation {
+    pub summary: String,
+    pub why: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SignalDecision {
     pub regime: RegimeAssessment,
     pub prediction: AiPrediction,
     pub risk: RiskReport,
     pub allocation: AllocationPlan,
+    pub explanation: DecisionExplanation,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -79,24 +86,21 @@ impl PortfolioEngine {
                 suggested_action: SuggestedAction::EnterLong,
                 rationale: format!(
                     "{} regime with confidence {:.2} and expected return {}",
-                    match regime.label {
-                        aureon_regime::RegimeLabel::Bull => "bull",
-                        aureon_regime::RegimeLabel::Bear => "bear",
-                        aureon_regime::RegimeLabel::Range => "range",
-                        aureon_regime::RegimeLabel::HighVolatility => "high_volatility",
-                        aureon_regime::RegimeLabel::Panic => "panic",
-                    },
+                    regime_name(regime.label),
                     prediction.confidence_score,
                     prediction.expected_return
                 ),
             }
         };
 
+        let explanation = explain(&regime, &prediction, &risk, &allocation, &comparison);
+
         let decision = SignalDecision {
             regime,
             prediction,
             risk,
             allocation,
+            explanation,
         };
 
         EnsembleDecision {
@@ -154,4 +158,85 @@ impl PortfolioEngine {
 
 pub fn portfolio_subsystem_ready() -> bool {
     true
+}
+
+fn regime_name(label: RegimeLabel) -> &'static str {
+    match label {
+        RegimeLabel::Bull => "bull",
+        RegimeLabel::Bear => "bear",
+        RegimeLabel::Range => "range",
+        RegimeLabel::HighVolatility => "high_volatility",
+        RegimeLabel::Panic => "panic",
+    }
+}
+
+fn explain(
+    regime: &RegimeAssessment,
+    prediction: &AiPrediction,
+    risk: &RiskReport,
+    allocation: &AllocationPlan,
+    comparison: &PredictionComparison,
+) -> DecisionExplanation {
+    let mut why = vec![
+        format!(
+            "Market regime is {} (confidence {:.0}%).",
+            regime_name(regime.label),
+            regime.confidence * 100.0
+        ),
+        format!(
+            "Ensemble expected return is {} with {:.0}% model confidence.",
+            prediction.expected_return, prediction.confidence_score * 100.0
+        ),
+        format!(
+            "Direction mix: bullish {:.0}% / neutral {:.0}% / bearish {:.0}%.",
+            prediction.probabilities.bullish * 100.0,
+            prediction.probabilities.neutral * 100.0,
+            prediction.probabilities.bearish * 100.0
+        ),
+        format!(
+            "Model agreement is {:.0}%; disagreement {:.0}%.",
+            comparison.consensus.agreement_score * 100.0,
+            comparison.consensus.disagreement_score * 100.0
+        ),
+        format!(
+            "Risk gate: {} (VaR95 {:.2}%, CVaR95 {:.2}%, Sharpe {:.2}).",
+            risk.reason,
+            risk.var_95 * 100.0,
+            risk.cvar_95 * 100.0,
+            risk.sharpe_ratio
+        ),
+    ];
+
+    if !risk.allow_trade {
+        why.push(format!(
+            "No trade: allocation stays in cash because {}",
+            allocation.rationale
+        ));
+    } else {
+        why.push(format!(
+            "Position cap is {:.1}% of equity after risk sizing.",
+            allocation.target_position_fraction * 100.0
+        ));
+    }
+
+    let summary = format!(
+        "{} in a {} market with {:.0}% confidence. {}",
+        match prediction.signal {
+            SignalDirection::StrongBuy => "Strongly bullish",
+            SignalDirection::Buy => "Bullish",
+            SignalDirection::Neutral => "Neutral",
+            SignalDirection::Sell => "Bearish",
+            SignalDirection::StrongSell => "Strongly bearish",
+            SignalDirection::NoTrade => "No prediction",
+        },
+        regime_name(regime.label),
+        prediction.confidence_score * 100.0,
+        if risk.allow_trade {
+            "Risk engine allows a sized long."
+        } else {
+            "Risk engine blocks a new position."
+        }
+    );
+
+    DecisionExplanation { summary, why }
 }

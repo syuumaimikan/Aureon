@@ -1,3 +1,4 @@
+use aureon_broker::{BrokerOrder, ExecutionVenue, OrderSide, SimulatedBroker};
 use aureon_core::{decimal_to_f64, Candle, InstrumentId};
 use aureon_portfolio::{PortfolioEngine, SignalDecision, SuggestedAction};
 use chrono::{DateTime, Utc};
@@ -107,42 +108,57 @@ impl PaperTradingEngine {
             .map(|candle| decimal_to_f64(&candle.close))
             .unwrap_or(0.0);
 
+        let broker = SimulatedBroker::paper_default();
         match decision.allocation.suggested_action {
             SuggestedAction::EnterLong if last_price > 0.0 => {
                 let notional = account.cash * decision.allocation.target_position_fraction;
                 let quantity = notional / last_price;
                 if quantity > 0.0 {
-                    account.cash -= notional;
-                    account.positions = vec![PaperPosition {
-                        instrument: instrument.clone(),
+                    if let Ok(fill) = broker.execute(BrokerOrder {
+                        symbol: instrument.symbol.clone(),
+                        side: OrderSide::Buy,
                         quantity,
-                        average_price: last_price,
-                        updated_at: Utc::now(),
-                    }];
-                    account.orders.push(PaperOrder {
-                        id: Uuid::new_v4(),
-                        instrument,
-                        side: "buy".to_string(),
-                        quantity,
-                        price: last_price,
-                        created_at: Utc::now(),
-                    });
+                        mark_price: last_price,
+                    }) {
+                        account.cash -= fill.fill_price * fill.quantity + fill.fee;
+                        account.positions = vec![PaperPosition {
+                            instrument: instrument.clone(),
+                            quantity: fill.quantity,
+                            average_price: fill.fill_price,
+                            updated_at: Utc::now(),
+                        }];
+                        account.orders.push(PaperOrder {
+                            id: Uuid::new_v4(),
+                            instrument,
+                            side: "buy".to_string(),
+                            quantity: fill.quantity,
+                            price: fill.fill_price,
+                            created_at: Utc::now(),
+                        });
+                    }
                 }
             }
             SuggestedAction::Exit => {
                 if let Some(position) = account.positions.pop() {
-                    let proceeds = position.quantity * last_price;
-                    let cost_basis = position.quantity * position.average_price;
-                    account.cash += proceeds;
-                    account.realized_pnl += proceeds - cost_basis;
-                    account.orders.push(PaperOrder {
-                        id: Uuid::new_v4(),
-                        instrument,
-                        side: "sell".to_string(),
+                    if let Ok(fill) = broker.execute(BrokerOrder {
+                        symbol: instrument.symbol.clone(),
+                        side: OrderSide::Sell,
                         quantity: position.quantity,
-                        price: last_price,
-                        created_at: Utc::now(),
-                    });
+                        mark_price: last_price,
+                    }) {
+                        let proceeds = fill.fill_price * fill.quantity - fill.fee;
+                        let cost_basis = position.quantity * position.average_price;
+                        account.cash += proceeds;
+                        account.realized_pnl += proceeds - cost_basis;
+                        account.orders.push(PaperOrder {
+                            id: Uuid::new_v4(),
+                            instrument,
+                            side: "sell".to_string(),
+                            quantity: fill.quantity,
+                            price: fill.fill_price,
+                            created_at: Utc::now(),
+                        });
+                    }
                 }
             }
             _ => {}

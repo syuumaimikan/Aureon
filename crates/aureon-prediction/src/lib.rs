@@ -1,3 +1,10 @@
+pub mod forecast;
+
+pub use forecast::{
+    ChartForecast, ForecastCandle, ForecastEngine, ForecastNarrative, ForecastPoint,
+    ForecastScenario,
+};
+
 use aureon_core::{
     candle_closes_to_f64, candle_volumes_to_f64, AiPrediction, Candle, DirectionalProbabilities,
     InstrumentId, PredictionInterval, SignalDirection,

@@ -9,6 +9,7 @@ use crate::{
     error::{MarketDataError, Result},
     provider::{MarketDataProvider, ProviderFuture},
     request::HistoricalBarsRequest,
+    search::provider_symbol_for,
 };
 
 const DEFAULT_BASE_URL: &str = "https://query1.finance.yahoo.com";
@@ -40,57 +41,10 @@ impl YahooFinanceMarketDataProvider {
         }
     }
 
+    /// Vendor symbol mapping lives in [`crate::search`] so search results and
+    /// price requests can never disagree about how a symbol is spelled.
     fn yahoo_symbol(instrument: &InstrumentId) -> String {
-        let symbol = instrument.symbol.trim().to_uppercase();
-        match instrument.asset_class {
-            AssetClass::Crypto => {
-                if symbol.contains('-') {
-                    symbol
-                } else if let Some(base) = symbol.strip_suffix("USD") {
-                    format!("{base}-USD")
-                } else {
-                    symbol
-                }
-            }
-            AssetClass::Forex => {
-                if symbol.ends_with("=X") {
-                    symbol
-                } else if symbol.len() == 6 {
-                    format!("{symbol}=X")
-                } else {
-                    symbol
-                }
-            }
-            AssetClass::Index => match symbol.as_str() {
-                "SPX" | "GSPC" | "S&P500" => "^GSPC".to_string(),
-                "IXIC" | "NASDAQ" => "^IXIC".to_string(),
-                "DJI" | "DJIA" => "^DJI".to_string(),
-                _ if symbol.starts_with('^') => symbol,
-                _ => symbol,
-            },
-            AssetClass::Commodity => match symbol.as_str() {
-                "XAUUSD" => "GC=F".to_string(),
-                "XAGUSD" => "SI=F".to_string(),
-                "WTI" | "USOIL" => "CL=F".to_string(),
-                _ => symbol,
-            },
-            AssetClass::Stock | AssetClass::Etf => {
-                if let Some(exchange) = instrument.exchange.as_deref() {
-                    match exchange.trim().to_ascii_uppercase().as_str() {
-                        "TSE" | "JPX" | "TYO" => {
-                            if symbol.ends_with(".T") {
-                                symbol
-                            } else {
-                                format!("{symbol}.T")
-                            }
-                        }
-                        _ => symbol,
-                    }
-                } else {
-                    symbol
-                }
-            }
-        }
+        provider_symbol_for(instrument)
     }
 
     fn yahoo_interval(timeframe: Timeframe) -> &'static str {

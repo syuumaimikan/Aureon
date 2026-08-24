@@ -1,3 +1,4 @@
+use aureon_broker::{round_trip_cost_fraction, ExecutionAssumptions};
 use aureon_core::{decimal_to_f64, Candle, InstrumentId, SignalDirection};
 use aureon_portfolio::{PortfolioEngine, SignalDecision, SuggestedAction};
 use aureon_prediction::PredictionModelKey;
@@ -23,6 +24,10 @@ pub struct BacktestResult {
     pub signal_coverage: f64,
     pub average_trade_return: f64,
     pub profit_factor: f64,
+    pub sharpe_ratio: f64,
+    pub sortino_ratio: f64,
+    pub fee_bps: f64,
+    pub slippage_bps: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -85,11 +90,12 @@ impl BacktestEngine {
         candles: &[Candle],
         horizon_minutes: u32,
     ) -> BacktestResult {
-        Self::run_with_model(
+        Self::run_with_model_and_costs(
             instrument,
             candles,
             horizon_minutes,
             PredictionModelKey::Ensemble,
+            ExecutionAssumptions::default(),
         )
     }
 
@@ -98,6 +104,22 @@ impl BacktestEngine {
         candles: &[Candle],
         horizon_minutes: u32,
         model_key: PredictionModelKey,
+    ) -> BacktestResult {
+        Self::run_with_model_and_costs(
+            instrument,
+            candles,
+            horizon_minutes,
+            model_key,
+            ExecutionAssumptions::default(),
+        )
+    }
+
+    pub fn run_with_model_and_costs(
+        instrument: InstrumentId,
+        candles: &[Candle],
+        horizon_minutes: u32,
+        model_key: PredictionModelKey,
+        costs: ExecutionAssumptions,
     ) -> BacktestResult {
         let mut trades = Vec::new();
         let mut equity = 1.0;
@@ -110,6 +132,8 @@ impl BacktestEngine {
         let mut actionable_signals = 0usize;
         let mut gross_profit = 0.0f64;
         let mut gross_loss = 0.0f64;
+        let mut equity_returns = Vec::new();
+        let round_trip_cost = round_trip_cost_fraction(costs);
 
         for window in candles.windows(7) {
             decisions += 1;
@@ -162,12 +186,19 @@ impl BacktestEngine {
                 decision.allocation.suggested_action,
                 SuggestedAction::EnterLong
             ) {
-                equity *= 1.0 + realized_return * decision.allocation.target_position_fraction;
-                if realized_return > 0.0 {
+                let net_return = realized_return - round_trip_cost;
+                let previous_equity = equity;
+                equity *= 1.0 + net_return * decision.allocation.target_position_fraction;
+                equity_returns.push(if previous_equity.abs() < f64::EPSILON {
+                    0.0
+                } else {
+                    (equity - previous_equity) / previous_equity
+                });
+                if net_return > 0.0 {
                     wins += 1;
-                    gross_profit += realized_return;
-                } else if realized_return < 0.0 {
-                    gross_loss += realized_return.abs();
+                    gross_profit += net_return;
+                } else if net_return < 0.0 {
+                    gross_loss += net_return.abs();
                 }
                 if equity > peak {
                     peak = equity;
@@ -184,7 +215,7 @@ impl BacktestEngine {
                     exit_timestamp: latest.timestamp,
                     entry_price: entry,
                     exit_price: exit,
-                    return_pct: realized_return,
+                    return_pct: net_return,
                 });
             }
         }
@@ -219,6 +250,8 @@ impl BacktestEngine {
         } else {
             gross_profit / gross_loss
         };
+        let sharpe_ratio = ratio_from_returns(&equity_returns, false);
+        let sortino_ratio = ratio_from_returns(&equity_returns, true);
 
         BacktestResult {
             decisions,
@@ -230,6 +263,10 @@ impl BacktestEngine {
             signal_coverage,
             average_trade_return,
             profit_factor,
+            sharpe_ratio,
+            sortino_ratio,
+            fee_bps: costs.fee_bps,
+            slippage_bps: costs.slippage_bps,
         }
     }
 
@@ -266,17 +303,7 @@ impl BacktestEngine {
         let winner = models.first().cloned().unwrap_or(BacktestModelResult {
             model_key: PredictionModelKey::Ensemble.to_string(),
             display_name: PredictionModelKey::Ensemble.display_name().to_string(),
-            result: BacktestResult {
-                decisions: 0,
-                trades: Vec::new(),
-                total_return: 0.0,
-                win_rate: 0.0,
-                max_drawdown: 0.0,
-                directional_accuracy: 0.0,
-                signal_coverage: 0.0,
-                average_trade_return: 0.0,
-                profit_factor: 0.0,
-            },
+            result: empty_backtest_result(),
             benchmark_return,
             excess_return: 0.0,
             score: 0.0,
@@ -457,14 +484,62 @@ pub fn composite_score(result: &BacktestResult, benchmark_return: f64) -> f64 {
     let profit_factor_component = (result.profit_factor / 4.0).clamp(0.0, 1.0);
     let drawdown_penalty = result.max_drawdown.abs().clamp(0.0, 0.5);
     let excess_return = result.total_return - benchmark_return;
+    let sharpe_component = (result.sharpe_ratio / 4.0).clamp(-0.5, 1.0);
 
-    result.total_return * 0.35
-        + excess_return * 0.20
-        + result.directional_accuracy * 0.20
-        + result.signal_coverage * 0.10
+    result.total_return * 0.30
+        + excess_return * 0.18
+        + result.directional_accuracy * 0.18
+        + result.signal_coverage * 0.08
         + result.win_rate * 0.05
-        + profit_factor_component * 0.10
-        - drawdown_penalty * 0.10
+        + profit_factor_component * 0.08
+        + sharpe_component * 0.13
+        - drawdown_penalty * 0.12
+}
+
+fn empty_backtest_result() -> BacktestResult {
+    let costs = ExecutionAssumptions::default();
+    BacktestResult {
+        decisions: 0,
+        trades: Vec::new(),
+        total_return: 0.0,
+        win_rate: 0.0,
+        max_drawdown: 0.0,
+        directional_accuracy: 0.0,
+        signal_coverage: 0.0,
+        average_trade_return: 0.0,
+        profit_factor: 0.0,
+        sharpe_ratio: 0.0,
+        sortino_ratio: 0.0,
+        fee_bps: costs.fee_bps,
+        slippage_bps: costs.slippage_bps,
+    }
+}
+
+fn ratio_from_returns(returns: &[f64], sortino: bool) -> f64 {
+    if returns.len() < 2 {
+        return 0.0;
+    }
+    let mean = returns.iter().sum::<f64>() / returns.len() as f64;
+    let variance_source: Vec<f64> = if sortino {
+        returns
+            .iter()
+            .copied()
+            .filter(|value| *value < 0.0)
+            .collect()
+    } else {
+        returns.to_vec()
+    };
+    if variance_source.is_empty() {
+        return mean.max(0.0) * (returns.len() as f64).sqrt();
+    }
+    let std = (variance_source.iter().map(|value| value.powi(2)).sum::<f64>()
+        / variance_source.len() as f64)
+        .sqrt();
+    if std.abs() < f64::EPSILON {
+        0.0
+    } else {
+        (mean / std) * (returns.len() as f64).sqrt()
+    }
 }
 
 pub fn backtest_subsystem_ready() -> bool {

@@ -14,6 +14,7 @@ aureon-risk = { path = "../aureon-risk" }
 aureon-portfolio = { path = "../aureon-portfolio" }
 aureon-backtest = { path = "../aureon-backtest" }
 aureon-paper-trading = { path = "../aureon-paper-trading" }
+aureon-news = { path = "../aureon-news" }
 tokio.workspace = true
 axum.workspace = true
 tower-http.workspace = true

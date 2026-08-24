@@ -5,7 +5,9 @@ pub mod instrument;
 pub mod mock;
 pub mod provider;
 pub mod request;
+pub mod search;
 pub mod service;
+pub mod universe;
 pub mod yahoo;
 
 pub use error::{MarketDataError, Result};
@@ -13,7 +15,15 @@ pub use instrument::{default_market_universe, MarketInstrument};
 pub use mock::MockMarketDataProvider;
 pub use provider::{MarketDataProvider, ProviderFuture};
 pub use request::{HistoricalBarsRequest, HistoricalBarsResponse};
+pub use search::{
+    instrument_from_provider_symbol, provider_symbol_for, resolve_symbols, SymbolSearchProvider,
+    SymbolSearchResult, YahooSymbolSearchProvider,
+};
 pub use service::MarketDataService;
+pub use universe::{
+    catalog_as_market_instruments, catalog_for_venue, find_symbol, full_catalog, search_catalog,
+    CatalogEntry, MarketVenue,
+};
 pub use yahoo::YahooFinanceMarketDataProvider;
 
 pub fn market_subsystem_ready() -> bool {

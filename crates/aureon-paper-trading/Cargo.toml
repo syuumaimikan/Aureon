@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+aureon-broker = { path = "../aureon-broker" }
 aureon-core = { path = "../aureon-core" }
 aureon-portfolio = { path = "../aureon-portfolio" }
 chrono.workspace = true
