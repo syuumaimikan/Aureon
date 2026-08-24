@@ -593,3 +593,156 @@ pub async fn load_recent_paper_trade_runs(
         .await
         .map_err(|error| ApiError::InternalMessage(error.to_string()))
 }
+
+// ---------------------------------------------------------------- alerting
+
+/// What one sweep of an account's instruments produced.
+pub struct AlertScanOutcome {
+    pub scanned: usize,
+    pub raised: Vec<aureon_account::Alert>,
+}
+
+/// How many alerts are kept per account.
+///
+/// Enough to scroll a few days of activity without letting a volatile market
+/// grow the store without bound.
+const MAX_STORED_ALERTS: usize = 200;
+
+/// Check every instrument an account cares about and raise any alerts.
+///
+/// Favourites and the AI watchlist are both swept, deduplicated, because a
+/// user who starred a symbol *and* put it under the AI clearly wants to hear
+/// about it once, not twice.
+pub async fn scan_account_alerts(
+    state: &AppState,
+    account: &aureon_account::Account,
+) -> AlertScanOutcome {
+    use aureon_account::{AlertDetector, AlertKind, MarketSnapshot};
+
+    let settings = &account.settings.alerts;
+    let timeframe = account
+        .settings
+        .ai_timeframe
+        .parse::<Timeframe>()
+        .unwrap_or(Timeframe::D1);
+
+    // One list: a symbol in both places is watched once.
+    let mut targets: Vec<aureon_account::InstrumentRef> = Vec::new();
+    for reference in account.favorites.iter().chain(account.ai_watchlist.iter()) {
+        if !targets
+            .iter()
+            .any(|existing| existing.same_instrument(reference))
+        {
+            targets.push(reference.clone());
+        }
+    }
+
+    // Only watchlist entries get a forecast. Running the model over every
+    // favourite would make starring a symbol quietly expensive, and the
+    // watchlist limit exists precisely to bound that cost.
+    let forecast_symbols: Vec<String> = account
+        .ai_watchlist
+        .iter()
+        .map(|reference| reference.symbol.to_uppercase())
+        .collect();
+
+    let now = Utc::now();
+    let mut raised = Vec::new();
+    let mut scanned = 0usize;
+
+    for reference in &targets {
+        let Ok(instrument) = reference.to_instrument() else {
+            continue;
+        };
+
+        let lookback = settings.lookback_bars.clamp(2, 400) as usize;
+        let Ok(request) = historical_request(instrument.clone(), timeframe, lookback + 5) else {
+            continue;
+        };
+        let Ok((_, candles)) = load_candles(state, request).await else {
+            continue;
+        };
+        if candles.len() < 2 {
+            continue;
+        }
+        scanned += 1;
+
+        let closes: Vec<f64> = candles
+            .iter()
+            .map(|candle| decimal_to_f64(&candle.close))
+            .collect();
+        let price = *closes.last().unwrap_or(&0.0);
+        let baseline_index = closes.len().saturating_sub(lookback + 1);
+        let baseline = closes.get(baseline_index).copied().unwrap_or(price);
+        let change = if baseline > 0.0 {
+            (price - baseline) / baseline
+        } else {
+            0.0
+        };
+
+        // Forecasts are the expensive half, so they are computed only for the
+        // watchlist and only when the account asked for forecast alerts.
+        let wants_forecast = settings.notify_on_forecast
+            && forecast_symbols.contains(&instrument.symbol.to_uppercase());
+        let (forecast_return, forecast_confidence) = if wants_forecast && candles.len() >= 20 {
+            let horizon = (timeframe.bar_duration().num_minutes().max(1) as u32) * 5;
+            let ensemble = aureon_portfolio::PortfolioEngine::analyze_with_comparison(
+                instrument.clone(),
+                candles.clone(),
+                horizon,
+            );
+            (
+                Some(decimal_to_f64(&ensemble.decision.prediction.expected_return)),
+                Some(ensemble.decision.prediction.confidence_score),
+            )
+        } else {
+            (None, None)
+        };
+
+        let (display_name, display_name_ja) =
+            match aureon_market::find_symbol(&instrument.symbol, instrument.exchange.as_deref()) {
+                Some(entry) => (entry.display_name.clone(), entry.display_name_ja.clone()),
+                None => (instrument.symbol.clone(), instrument.symbol.clone()),
+            };
+
+        let snapshot = MarketSnapshot {
+            price,
+            change_over_lookback: change,
+            forecast_return,
+            forecast_confidence,
+            display_name,
+            display_name_ja,
+        };
+
+        // Cooldowns are read from what this account has already been sent.
+        let existing = {
+            let store = state.alerts.lock().await;
+            store.get(&account.id).cloned().unwrap_or_default()
+        };
+        let last_for = |kind: AlertKind| -> Option<chrono::DateTime<Utc>> {
+            existing
+                .iter()
+                .filter(|alert| {
+                    alert.kind == kind && alert.instrument.same_instrument(reference)
+                })
+                .map(|alert| alert.triggered_at)
+                .max()
+        };
+
+        let fired =
+            AlertDetector::detect(account.id, reference, settings, &snapshot, last_for, now);
+        raised.extend(fired);
+    }
+
+    if !raised.is_empty() {
+        let mut store = state.alerts.lock().await;
+        let bucket = store.entry(account.id).or_default();
+        // Newest first, so the UI does not have to sort.
+        for alert in raised.iter().rev() {
+            bucket.insert(0, alert.clone());
+        }
+        bucket.truncate(MAX_STORED_ALERTS);
+    }
+
+    AlertScanOutcome { scanned, raised }
+}

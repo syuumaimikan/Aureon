@@ -19,6 +19,7 @@ default = []
 embed-ui = ["dep:rust-embed", "dep:mime_guess"]
 
 [dependencies]
+aureon-account = { path = "../aureon-account" }
 aureon-core = { path = "../aureon-core" }
 aureon-market = { path = "../aureon-market" }
 aureon-data = { path = "../aureon-data" }

@@ -1,3 +1,4 @@
+pub mod accounts;
 pub mod analysis;
 pub mod backtest;
 pub mod calendar;
@@ -18,7 +19,7 @@ pub mod trading;
 
 use crate::state::AppState;
 use axum::{
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
     Router,
 };
 use std::sync::Arc;
@@ -80,6 +81,40 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
         .route(
             "/api/v1/backtests/model-leaderboard",
             get(backtest::get_backtest_model_leaderboard),
+        )
+        // Accounts
+        .route("/api/v1/auth/register", post(accounts::register))
+        .route("/api/v1/auth/login", post(accounts::login))
+        .route("/api/v1/auth/logout", post(accounts::logout))
+        .route("/api/v1/auth/me", get(accounts::me))
+        .route("/api/v1/auth/password", post(accounts::change_password))
+        .route("/api/v1/auth/sessions", get(accounts::list_sessions))
+        .route(
+            "/api/v1/auth/sessions/:id",
+            delete(accounts::revoke_session),
+        )
+        .route("/api/v1/account/settings", get(accounts::get_settings))
+        .route("/api/v1/account/settings", put(accounts::update_settings))
+        .route("/api/v1/account/lists", get(accounts::get_lists))
+        .route("/api/v1/account/favorites", post(accounts::add_favorite))
+        .route(
+            "/api/v1/account/favorites/remove",
+            post(accounts::remove_favorite),
+        )
+        .route("/api/v1/account/watchlist", post(accounts::add_to_watchlist))
+        .route(
+            "/api/v1/account/watchlist/remove",
+            post(accounts::remove_from_watchlist),
+        )
+        .route("/api/v1/account/alerts", get(accounts::list_alerts))
+        .route("/api/v1/account/alerts/scan", post(accounts::scan_alerts))
+        .route(
+            "/api/v1/account/alerts/read-all",
+            post(accounts::mark_all_alerts_read),
+        )
+        .route(
+            "/api/v1/account/alerts/:id/read",
+            post(accounts::mark_alert_read),
         )
         // Bots
         .route("/api/v1/strategies", get(strategies::list_strategies))

@@ -1,5 +1,6 @@
 use aureon_core::{AppEnvironment, Candle, Quote, TradingMode};
 use aureon_market::{MarketDataService, SymbolSearchProvider};
+use aureon_account::{AccountService, Alert, InMemoryAccountStore};
 use aureon_ml::CustomModelRegistry;
 use aureon_news::LiveFeedClient;
 use aureon_paper_trading::PaperAccount;
@@ -68,6 +69,10 @@ pub struct AppState {
     pub strategies: Arc<Mutex<HashMap<String, Strategy>>>,
     /// Saved financial goals, by id.
     pub goals: Arc<Mutex<HashMap<String, FinancialGoal>>>,
+    /// Accounts, sessions, and the per-user lists that sync across devices.
+    pub accounts: AccountService,
+    /// Raised alerts per account, newest first.
+    pub alerts: Arc<Mutex<HashMap<uuid::Uuid, Vec<Alert>>>>,
 }
 
 /// Everything `AppState::new` needs, grouped so the constructor does not take
@@ -115,6 +120,11 @@ impl AppState {
             news_cache: Arc::new(Mutex::new(HashMap::new())),
             strategies: Arc::new(Mutex::new(HashMap::new())),
             goals: Arc::new(Mutex::new(HashMap::new())),
+            // In memory unless a database is configured. Persisting accounts
+            // is what makes a phone and a desktop see the same lists across
+            // restarts, so this is the piece to swap first.
+            accounts: AccountService::new(Arc::new(InMemoryAccountStore::new())),
+            alerts: Arc::new(Mutex::new(HashMap::new())),
         })
     }
 }
