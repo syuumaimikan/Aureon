@@ -5,5 +5,8 @@ node_modules
 dist
 .env
 .DS_Store
-*.logai/models/*/
+*.log
+
+# Trained model weights: large binaries, reproducible with aureon-train.
+ai/models/*/
 !ai/models/.gitkeep
