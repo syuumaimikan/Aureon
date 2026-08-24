@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Aureon — AI Financial Intelligence Platform</title>
+    <meta
+      name="description"
+      content="Real market data, probabilistic AI forecasting, an independent risk engine, and a trading workspace for Japanese and US equities and crypto."
+    />
+    <meta name="theme-color" content="#0b1017" />
+    <link rel="icon" type="image/svg+xml" href="assets/aureon-mark.svg" />
+    <link rel="stylesheet" href="assets/style.css" />
+
+    <meta property="og:title" content="Aureon — AI Financial Intelligence Platform" />
+    <meta
+      property="og:description"
+      content="Probabilistic market forecasting with an independent risk engine that can veto the AI."
+    />
+    <meta property="og:type" content="website" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar__inner">
+        <a class="topbar__brand" href="#top">
+          <img src="assets/aureon-mark.svg" alt="" />
+          <span>AUREON</span>
+        </a>
+        <nav>
+          <a href="#what">What it does</a>
+          <a href="#start">Get started</a>
+          <a href="#ai" data-optional>The AI</a>
+          <a href="#docs">Docs</a>
+          <a href="https://github.com/syuumaimikan/Aureon">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <div class="hero">
+        <div class="wrap">
+          <img src="assets/aureon-mark.svg" alt="Aureon" />
+          <h1>Aureon</h1>
+          <p>
+            Real market data, probabilistic AI forecasting, an independent risk
+            engine, and a trading workspace for Japanese and US equities, ETFs,
+            and crypto.
+          </p>
+          <p class="hero__claim">
+            Aureon never predicts a single price. Every forecast carries
+            direction probabilities, an expected return, a confidence score, and
+            a prediction interval&nbsp;— and every trade must clear a risk gate
+            that can overrule the AI.
+          </p>
+          <div class="hero__actions">
+            <a class="button button--primary" href="#start">Get started</a>
+            <a
+              class="button"
+              href="https://github.com/syuumaimikan/Aureon/releases"
+              >Download</a
+            >
+            <a class="button" href="https://github.com/syuumaimikan/Aureon"
+              >Source</a
+            >
+          </div>
+        </div>
+      </div>
+
+      <section id="what">
+        <div class="wrap">
+          <h2>What it does</h2>
+          <p class="lede">
+            Every number below comes from live data or a computed value. Nothing
+            in the product is generated for flavour.
+          </p>
+
+          <div class="grid">
+            <div class="card">
+              <span class="card__tag">Markets</span>
+              <h3>Japanese and US listings, plus crypto</h3>
+              <p>
+                A curated catalog of ~280 instruments with localized names
+                answers instantly and offline. Any other listed JP or US ticker
+                resolves on demand through symbol search.
+              </p>
+            </div>
+
+            <div class="card">
+              <span class="card__tag card__tag--ai">Forecasting</span>
+              <h3>The projection continues the chart</h3>
+              <p>
+                A shaded 90% band, a dashed median path, and projected candles
+                drawn as a continuation of the live series. The band widens with
+                the square root of time because it is built from realized
+                volatility.
+              </p>
+            </div>
+
+            <div class="card">
+              <span class="card__tag card__tag--risk">Risk</span>
+              <h3>The risk engine can veto the AI</h3>
+              <p>
+                High volatility, a deep drawdown, or low confidence produces
+                <code>NO TRADE</code> — not a smaller position. Models you train
+                yourself get no exemption.
+              </p>
+            </div>
+
+            <div class="card">
+              <span class="card__tag">Trading</span>
+              <h3>Demo against real prices</h3>
+              <p>
+                Simulated money, real market prices, correct netting for long
+                and short, fees, slippage, and mark-to-market. Live routing
+                requires two independent switches and a broker credential.
+              </p>
+            </div>
+
+            <div class="card">
+              <span class="card__tag">Calendars</span>
+              <h3>Real exchange hours</h3>
+              <p>
+                Tokyo's lunch break, New York's daylight saving and early
+                closes, Japanese public holidays including the equinoxes and
+                振替休日. Forecast bars never land on a day the market was shut.
+              </p>
+            </div>
+
+            <div class="card">
+              <span class="card__tag card__tag--ai">News</span>
+              <h3>Headlines scored, not summarised</h3>
+              <p>
+                Live RSS and social feeds, scored with an explicit lexicon so
+                every sentiment number traces back to the words behind it. News
+                can move a forecast by at most 1.5%, and the change is reported.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="start">
+        <div class="wrap">
+          <h2>Get started</h2>
+          <p class="lede">
+            No database and no API key required. Market data comes from Yahoo
+            Finance by default, so the first chart is live within seconds.
+          </p>
+
+          <h3>Download a build</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>You want</th>
+                <th>Take</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>One file that just runs</td>
+                <td><code>aureon-&lt;platform&gt;.zip</code></td>
+              </tr>
+              <tr>
+                <td>A desktop app</td>
+                <td><code>.msi</code> / <code>.dmg</code> / <code>.AppImage</code></td>
+              </tr>
+              <tr>
+                <td>Android</td>
+                <td><code>.apk</code></td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="lede">
+            The standalone build serves the API and the web UI from a single
+            executable: run it and open <code>http://localhost:8080</code>.
+          </p>
+
+          <h3>Or build from source</h3>
+          <pre><code>git clone https://github.com/syuumaimikan/Aureon
+cd Aureon
+
+# The API
+cargo run -p aureon-api
+
+# The workspace, in another terminal
+npm install --prefix apps/web
+npm run dev --prefix apps/web</code></pre>
+
+          <h3>Desktop and Android</h3>
+          <pre><code>npm install --prefix apps/desktop
+
+npm run build         --prefix apps/desktop   # desktop installers
+npm run android:build --prefix apps/desktop   # Android APK</code></pre>
+
+          <div class="callout">
+            <strong>Aureon starts in demo mode.</strong> Orders fill against
+            real market prices with simulated money. Live trading stays off
+            unless you set <code>ENABLE_LIVE_TRADING</code> <em>and</em> supply a
+            broker credential — and the engine itself refuses live orders, so no
+            route can reach a real fill by accident.
+          </div>
+        </div>
+      </section>
+
+      <section id="ai">
+        <div class="wrap">
+          <h2>The AI, described honestly</h2>
+          <p class="lede">
+            Aureon ships built-in heuristic models and lets you train your own
+            network on real price history with
+            <a href="https://burn.dev">Burn</a>.
+          </p>
+
+          <h3>What the model actually is</h3>
+          <p class="lede">
+            A small MLP with two output heads — a mean and a log-variance —
+            trained with Gaussian negative log-likelihood. Predicting a
+            distribution rather than a number is the point: the whole output
+            contract is probabilistic, so a point estimate would need its
+            uncertainty invented somewhere downstream.
+          </p>
+
+          <pre><code>cargo run -p aureon-ml --bin aureon-train -- \
+    --recipe ai/training/recipes/jp-large-cap-daily.json</code></pre>
+
+          <h3>Reading the score</h3>
+          <p class="lede">
+            Training reports a <strong>skill score</strong>:
+            <code>1 - (model MSE / baseline MSE)</code>, where the baseline is
+            predicting the training-set mean for every bar.
+          </p>
+
+          <div class="callout callout--warn">
+            <strong>Scores near zero — often negative — are the honest
+            result.</strong>
+            Daily equity returns are close to unpredictable from price history
+            alone. A large positive skill score on this kind of data is far more
+            often a leak than a discovery, and should be treated with suspicion
+            rather than excitement.
+          </div>
+
+          <h3>What stops the numbers being fiction</h3>
+          <ul class="plain">
+            <li>
+              <strong>Features never see the future.</strong> A sample at bar
+              <code>t</code> uses only bars up to <code>t</code>. A test mutates
+              later bars and requires the earlier feature vectors to come out
+              byte-identical.
+            </li>
+            <li>
+              <strong>Splits are chronological.</strong> The validation set is
+              always the most recent slice, never a shuffle.
+            </li>
+            <li>
+              <strong>An embargo gap separates the splits.</strong> The last
+              <code>horizon</code> training samples are dropped, because their
+              targets reach into the validation window.
+            </li>
+            <li>
+              <strong>Scalers are fitted on training data only.</strong>
+              Standardizing across the whole dataset leaks the validation
+              period's distribution into training.
+            </li>
+          </ul>
+
+          <p class="lede">
+            <code>aureon-evaluate</code> exists because a training score ages.
+            It re-scores a saved model on bars fetched right now and flags the
+            model as decayed when it does worse than its manifest claims.
+          </p>
+        </div>
+      </section>
+
+      <section id="docs">
+        <div class="wrap">
+          <h2>Documentation</h2>
+          <p class="lede">
+            Reference material lives in the repository, where GitHub renders it
+            with full navigation.
+          </p>
+
+          <div class="grid">
+            <div class="card">
+              <h3>
+                <a href="https://github.com/syuumaimikan/Aureon/blob/main/docs/api/rest.md"
+                  >REST &amp; WebSocket API</a
+                >
+              </h3>
+              <p>
+                Every endpoint: market data, symbol search, forecasting, news,
+                the trading desk, exchange calendars, and the realtime stream.
+              </p>
+            </div>
+            <div class="card">
+              <h3>
+                <a href="https://github.com/syuumaimikan/Aureon/blob/main/docs/architecture/README.md"
+                  >Architecture</a
+                >
+              </h3>
+              <p>
+                The crate layout, how data flows from provider to chart, and why
+                the risk engine sits outside the prediction path.
+              </p>
+            </div>
+            <div class="card">
+              <h3>
+                <a href="https://github.com/syuumaimikan/Aureon/blob/main/ai/README.md"
+                  >The model workshop</a
+                >
+              </h3>
+              <p>
+                Datasets, training recipes, inference, and how to read a skill
+                score without fooling yourself.
+              </p>
+            </div>
+            <div class="card">
+              <h3>
+                <a href="https://github.com/syuumaimikan/Aureon/blob/main/apps/desktop/README.md"
+                  >Desktop &amp; Android</a
+                >
+              </h3>
+              <p>
+                Building the native apps, why desktop embeds the server and
+                mobile does not, and how to point a phone at your PC.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="limits">
+        <div class="wrap">
+          <h2>Not implemented</h2>
+          <p class="lede">
+            Stated plainly, so nothing here is mistaken for working.
+          </p>
+          <ul class="plain">
+            <li>
+              <strong>Live broker routing.</strong> The mode exists and is
+              gated; no venue adapter does. Refusing the order is the current
+              behaviour, not a placeholder that quietly simulates.
+            </li>
+            <li>
+              <strong>Intraday session edge cases.</strong> Auctions, circuit
+              breakers, and special quotes are not modelled.
+            </li>
+            <li>
+              <strong>Signed Android releases.</strong> The APK builds unsigned;
+              publishing one needs your own keystore.
+            </li>
+            <li>
+              <strong>iOS.</strong> The Tauri project can target it, but no iOS
+              build has been produced or tested.
+            </li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <p>
+          <strong>Aureon is research and educational software.</strong> Nothing
+          it produces is investment advice. Markets can lose you money.
+        </p>
+        <p>
+          Apache-2.0 ·
+          <a href="https://github.com/syuumaimikan/Aureon">github.com/syuumaimikan/Aureon</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

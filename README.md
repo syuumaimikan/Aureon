@@ -1,4 +1,15 @@
-# Aureon
+<p align="center">
+  <img src="assets/aureon-logo.svg" alt="Aureon" width="280" />
+</p>
+
+<p align="center">
+  <a href="https://syuumaimikan.github.io/Aureon/">Website</a> ·
+  <a href="docs/api/rest.md">API</a> ·
+  <a href="ai/README.md">Model workshop</a> ·
+  <a href="apps/desktop/README.md">Desktop &amp; Android</a>
+</p>
+
+---
 
 A financial intelligence platform: real market data, probabilistic AI
 forecasting, an independent risk engine, and a TradingView-style workspace for
@@ -10,7 +21,34 @@ interval, and every trade must clear a risk gate that can veto the AI.
 
 ## Quick start
 
-Two processes: the Rust API and the web workspace.
+Aureon ships in four shapes. Pick one.
+
+### A single executable
+
+Download `aureon-<platform>` from
+[Releases](https://github.com/syuumaimikan/Aureon/releases), run it, and open
+<http://localhost:8080>. One file serves both the API and the web UI.
+
+### The desktop app
+
+Install the `.msi`, `.dmg`, or `.AppImage`. The app embeds the whole server, so
+there is nothing else to start.
+
+```bash
+npm install --prefix apps/desktop
+npm run build --prefix apps/desktop
+```
+
+### Android
+
+Install the `.apk`, then point it at a machine running `aureon-api`. See
+[apps/desktop/README.md](apps/desktop/README.md).
+
+```bash
+npm run android:build --prefix apps/desktop
+```
+
+### From source, for development
 
 ```bash
 cargo run -p aureon-api
@@ -58,6 +96,14 @@ three the server stays in demo and says so.
 **Backtesting.** Net of fees and slippage, with directional accuracy, profit
 factor, and drawdown.
 
+**Exchange calendars.** Tokyo's lunch break, New York's daylight saving and
+early closes, and Japanese public holidays — computed rather than tabulated,
+including the equinoxes, 振替休日, and 国民の休日. Forecast bars never land on a
+day or an hour the market was shut.
+
+**Runs anywhere.** A single executable, a desktop app that embeds the server, an
+Android app, or the web workspace. Same code, same workspace.
+
 **Bilingual.** English and Japanese throughout, including the AI's explanations.
 
 ## Architecture
@@ -67,6 +113,8 @@ service later without rewriting its callers.
 
 ```
 apps/web            React + TypeScript trading workspace
+apps/desktop        Tauri v2 app: desktop and Android
+ai/                 Datasets, training recipes, trained models
 crates/
   aureon-core       Domain types: instruments, candles, predictions, trading
   aureon-market     Provider abstraction, Yahoo adapter, universe, search
@@ -80,7 +128,7 @@ crates/
   aureon-backtest   Cost-aware historical replay
   aureon-paper-trading  Simulated execution ledger
   aureon-broker     Execution adapters
-  aureon-api        Axum HTTP and WebSocket surface
+  aureon-api        Axum HTTP and WebSocket surface, usable as a library
 ```
 
 Dependencies flow one way; there are no cycles.
@@ -186,15 +234,33 @@ cargo clippy --workspace --all-targets
 npm run build --prefix apps/web
 ```
 
+Building the single executable requires the web bundle first, because the
+`embed-ui` feature bakes it in at compile time:
+
+```bash
+npm run build --prefix apps/web
+cargo build -p aureon-api --release --features embed-ui
+```
+
+## Documentation site
+
+<https://syuumaimikan.github.io/Aureon/> is served from `docs/` on the default
+branch — set **Settings → Pages → Source** to *Deploy from a branch*, `main`,
+`/docs`. The Markdown references under `docs/` stay browsable on GitHub itself.
+
 ## Not implemented
 
 Stated plainly so nothing here is mistaken for working:
 
 - **Live broker routing.** The mode exists and is gated; no venue adapter does.
-- **Exchange holiday calendars.** Forecasts skip weekends but not holidays.
-- **Intraday session hours.** An intraday forecast can place bars outside
-  regular trading hours.
-- **Desktop (Tauri) app.** `apps/desktop` is a placeholder.
+  Refusing the order is the current behaviour, not a placeholder that quietly
+  simulates.
+- **Intraday session edge cases.** Auctions, circuit breakers, and special
+  quotes are not modelled.
+- **Signed Android releases.** The APK builds unsigned; publishing one needs
+  your own keystore.
+- **iOS.** The Tauri project can target it, but no iOS build has been produced
+  or tested.
 
 ## Disclaimer
 
