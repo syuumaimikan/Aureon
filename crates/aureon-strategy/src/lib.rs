@@ -1,0 +1,41 @@
+//! Rule-based trading strategies.
+//!
+//! A strategy is plain data — a list of `when this, do that` rules plus a set
+//! of guards — which means one structure serves as the bot definition, the
+//! shareable plugin format, and the document a visual builder edits. There is
+//! no compiled form that could drift from what the user was shown.
+//!
+//! ```
+//! use aureon_strategy::{presets, StrategyEngine};
+//!
+//! let strategy = presets::momentum_breakout();
+//! assert!(strategy.is_valid());
+//! assert!(strategy.guards.respect_risk_engine);
+//! ```
+//!
+//! # Guards outrank rules
+//!
+//! [`engine`] runs protective guards *before* any rule and limiting guards
+//! *after* whichever rule matched. A rule can therefore never enlarge a
+//! position past the account's ceiling, trade a closed market, or keep trading
+//! after the daily loss limit — however it is written, and whoever wrote it.
+//! That matters most for strategies a user downloaded rather than authored.
+
+pub mod engine;
+pub mod indicator;
+pub mod presets;
+pub mod rules;
+
+pub use engine::{
+    AiSnapshot, Blocker, EvaluationContext, OrderIntent, PositionSnapshot, StrategyDecision,
+    StrategyEngine,
+};
+pub use indicator::Indicator;
+pub use rules::{
+    Action, Condition, CrossDirection, Rule, Sizing, Strategy, StrategyGuards, StrategyInstrument,
+    StrategyIssue,
+};
+
+pub fn strategy_subsystem_ready() -> bool {
+    true
+}
