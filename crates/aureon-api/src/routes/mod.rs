@@ -1,10 +1,16 @@
 pub mod analysis;
 pub mod backtest;
+pub mod dashboard;
+pub mod forecast;
 pub mod health;
 pub mod instruments;
 pub mod market;
 pub mod meta;
+pub mod news;
 pub mod paper_trading;
+pub mod search;
+pub mod stream;
+pub mod trading;
 
 use crate::state::AppState;
 use axum::{
@@ -17,9 +23,12 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/api/v1/health", get(health::health_check))
         .route("/api/v1/meta", get(meta::get_meta))
+        // Market data
         .route("/api/v1/market/quote", get(market::get_quote))
         .route("/api/v1/market/quotes", get(market::get_quotes))
         .route("/api/v1/market/candles", get(market::get_candles))
+        .route("/api/v1/market/search", get(search::search_symbols))
+        .route("/api/v1/market/catalog", get(search::get_catalog))
         .route("/api/v1/market/sync", post(market::sync_candles))
         .route("/api/v1/market/sync/bulk", post(market::bulk_sync_candles))
         .route("/api/v1/market/sync/history", get(market::get_sync_history))
@@ -31,6 +40,8 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
             "/api/v1/market/instruments/upsert",
             post(instruments::upsert_instrument_universe),
         )
+        // Prediction
+        .route("/api/v1/predictions/forecast", get(forecast::get_forecast))
         .route("/api/v1/analysis/signal", post(analysis::generate_signal))
         .route("/api/v1/analysis/preview", get(analysis::preview_signal))
         .route("/api/v1/analysis/compare", get(analysis::preview_signal))
@@ -38,6 +49,12 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
             "/api/v1/analysis/history",
             get(analysis::get_signal_history),
         )
+        // News and social
+        .route("/api/v1/news", get(news::get_news))
+        .route("/api/v1/news/briefing", get(news::get_briefing))
+        // Dashboard
+        .route("/api/v1/dashboard/outlook", get(dashboard::get_outlook))
+        // Backtesting
         .route("/api/v1/backtests/run", post(backtest::run_backtest))
         .route("/api/v1/backtests/preview", get(backtest::preview_backtest))
         .route(
@@ -56,6 +73,12 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
             "/api/v1/backtests/model-leaderboard",
             get(backtest::get_backtest_model_leaderboard),
         )
+        // Trading desk
+        .route("/api/v1/trading/mode", get(trading::get_trading_mode))
+        .route("/api/v1/trading/account", get(trading::get_account))
+        .route("/api/v1/trading/orders", post(trading::place_order))
+        .route("/api/v1/trading/positions/close", post(trading::close_position))
+        // Legacy paper-trading surface, kept for existing clients
         .route("/api/v1/paper-trading/state", get(paper_trading::get_state))
         .route(
             "/api/v1/paper-trading/history",
@@ -69,5 +92,7 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
             "/api/v1/paper-trading/reset",
             post(paper_trading::reset_state),
         )
+        // Realtime
+        .route("/ws/market", get(stream::quotes_ws))
         .with_state(state)
 }

@@ -12,11 +12,15 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use aureon_core::Timeframe;
 use aureon_data::{connect, run_migrations, seed_default_market_universe, DatabaseConfig};
-use aureon_market::{MarketDataService, MockMarketDataProvider, YahooFinanceMarketDataProvider};
+use aureon_market::{
+    MarketDataService, MockMarketDataProvider, SymbolSearchProvider, YahooFinanceMarketDataProvider,
+    YahooSymbolSearchProvider,
+};
+use aureon_paper_trading::DEFAULT_INITIAL_CASH;
 
 use crate::config::ServerConfig;
 use crate::services::sync_market_universe;
-use crate::state::AppState;
+use crate::state::{AppState, AppStateConfig};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -29,21 +33,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
 
     let config = ServerConfig::from_env();
-    let market_data = match config.market_data_provider.as_str() {
-        "mock" => MarketDataService::new(Arc::new(MockMarketDataProvider)),
-        "yahoo" => MarketDataService::new(Arc::new(YahooFinanceMarketDataProvider::new(
-            config.market_data_base_url.clone(),
-        ))),
-        other => {
-            tracing::warn!(
-                provider = other,
-                "unknown market data provider, falling back to yahoo"
-            );
-            MarketDataService::new(Arc::new(YahooFinanceMarketDataProvider::new(
-                config.market_data_base_url.clone(),
-            )))
-        }
-    };
+
+    // The mock provider is for offline development only; it has no symbol
+    // search because there is nothing real to search.
+    let (market_data, symbol_search): (MarketDataService, Option<Arc<dyn SymbolSearchProvider>>) =
+        match config.market_data_provider.as_str() {
+            "mock" => (MarketDataService::new(Arc::new(MockMarketDataProvider)), None),
+            other => {
+                if other != "yahoo" {
+                    tracing::warn!(
+                        provider = other,
+                        "unknown market data provider, falling back to yahoo"
+                    );
+                }
+                (
+                    MarketDataService::new(Arc::new(YahooFinanceMarketDataProvider::new(
+                        config.market_data_base_url.clone(),
+                    ))),
+                    Some(Arc::new(YahooSymbolSearchProvider::default())),
+                )
+            }
+        };
 
     let database_pool = if config.enable_db_persistence {
         let database_config = DatabaseConfig::from_env();
@@ -67,14 +77,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     let market_data_provider_name = market_data.provider_name();
-    let state = AppState::new(
-        config.environment,
+    let state = AppState::new(AppStateConfig {
+        environment: config.environment,
         market_data,
+        symbol_search,
+        news_live: config.news_source != "mock",
         database_pool,
-        config.api_key.clone(),
-        config.paper_trading_enabled,
-        config.auto_sync_enabled,
-    );
+        api_key: config.api_key.clone(),
+        paper_trading_enabled: config.paper_trading_enabled,
+        auto_sync_enabled: config.auto_sync_enabled,
+        trading_mode: config.trading_mode,
+        live_trading_enabled: config.live_trading_enabled,
+        stream_interval_seconds: config.stream_interval_seconds,
+        initial_cash: DEFAULT_INITIAL_CASH,
+    });
 
     if config.auto_sync_enabled {
         let sync_state = state.clone();
@@ -120,6 +136,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         db_enabled = config.enable_db_persistence,
         paper_trading_enabled = config.paper_trading_enabled,
         auto_sync_enabled = config.auto_sync_enabled,
+        trading_mode = config.trading_mode.as_str(),
+        live_trading_enabled = config.live_trading_enabled,
+        news_source = config.news_source,
         market_data_provider = market_data_provider_name,
         "Aureon Intelligence Engine API running on http://{}",
         addr

@@ -1,5 +1,6 @@
-use aureon_core::{AppEnvironment, Candle, Quote};
-use aureon_market::MarketDataService;
+use aureon_core::{AppEnvironment, Candle, Quote, TradingMode};
+use aureon_market::{MarketDataService, SymbolSearchProvider};
+use aureon_news::LiveFeedClient;
 use aureon_paper_trading::PaperAccount;
 use chrono::{DateTime, Utc};
 use sqlx::PgPool;
@@ -20,6 +21,14 @@ pub struct CachedQuote {
     pub quote: Quote,
 }
 
+/// A cached news briefing. News moves far slower than price, so it is cached
+/// for minutes rather than seconds — and the upstream feeds rate-limit.
+#[derive(Clone)]
+pub struct CachedBriefing {
+    pub fetched_at: DateTime<Utc>,
+    pub briefing: aureon_news::SymbolNewsBriefing,
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub app_name: &'static str,
@@ -27,39 +36,68 @@ pub struct AppState {
     pub version: &'static str,
     pub environment: AppEnvironment,
     pub market_data: MarketDataService,
+    /// Resolves tickers outside the bundled catalog. `None` when the deployment
+    /// runs fully offline.
+    pub symbol_search: Option<Arc<dyn SymbolSearchProvider>>,
+    pub news_client: LiveFeedClient,
+    /// False when `NEWS_SOURCE=mock`; the API then serves the bundled sample.
+    pub news_live: bool,
     pub database_pool: Option<PgPool>,
     pub api_key: Option<String>,
     pub paper_trading_enabled: bool,
     pub auto_sync_enabled: bool,
+    /// Mode orders execute in. Demo unless live routing is enabled.
+    pub trading_mode: TradingMode,
+    /// Whether the deployment is allowed to route real orders at all.
+    pub live_trading_enabled: bool,
+    pub stream_interval_seconds: u64,
     pub paper_account_id: &'static str,
     pub paper_account: Arc<Mutex<PaperAccount>>,
     pub candle_cache: Arc<Mutex<HashMap<String, CachedCandles>>>,
     pub quote_cache: Arc<Mutex<HashMap<String, CachedQuote>>>,
+    pub news_cache: Arc<Mutex<HashMap<String, CachedBriefing>>>,
+}
+
+/// Everything `AppState::new` needs, grouped so the constructor does not take
+/// a dozen positional arguments.
+pub struct AppStateConfig {
+    pub environment: AppEnvironment,
+    pub market_data: MarketDataService,
+    pub symbol_search: Option<Arc<dyn SymbolSearchProvider>>,
+    pub news_live: bool,
+    pub database_pool: Option<PgPool>,
+    pub api_key: Option<String>,
+    pub paper_trading_enabled: bool,
+    pub auto_sync_enabled: bool,
+    pub trading_mode: TradingMode,
+    pub live_trading_enabled: bool,
+    pub stream_interval_seconds: u64,
+    pub initial_cash: f64,
 }
 
 impl AppState {
-    pub fn new(
-        environment: AppEnvironment,
-        market_data: MarketDataService,
-        database_pool: Option<PgPool>,
-        api_key: Option<String>,
-        paper_trading_enabled: bool,
-        auto_sync_enabled: bool,
-    ) -> Arc<Self> {
+    pub fn new(config: AppStateConfig) -> Arc<Self> {
         Arc::new(Self {
             app_name: "Aureon API",
             start_time: Utc::now(),
             version: env!("CARGO_PKG_VERSION"),
-            environment,
-            market_data,
-            database_pool,
-            api_key,
-            paper_trading_enabled,
-            auto_sync_enabled,
+            environment: config.environment,
+            market_data: config.market_data,
+            symbol_search: config.symbol_search,
+            news_client: LiveFeedClient::new(),
+            news_live: config.news_live,
+            database_pool: config.database_pool,
+            api_key: config.api_key,
+            paper_trading_enabled: config.paper_trading_enabled,
+            auto_sync_enabled: config.auto_sync_enabled,
+            trading_mode: config.trading_mode,
+            live_trading_enabled: config.live_trading_enabled,
+            stream_interval_seconds: config.stream_interval_seconds,
             paper_account_id: "default-paper-account",
-            paper_account: Arc::new(Mutex::new(PaperAccount::new(100_000.0))),
+            paper_account: Arc::new(Mutex::new(PaperAccount::new(config.initial_cash))),
             candle_cache: Arc::new(Mutex::new(HashMap::new())),
             quote_cache: Arc::new(Mutex::new(HashMap::new())),
+            news_cache: Arc::new(Mutex::new(HashMap::new())),
         })
     }
 }

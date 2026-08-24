@@ -8,10 +8,15 @@ use aureon_data::{
     PostgresPaperTradeRunRepository, PostgresSyncJobRepository, SyncJobItem, SyncJobRecord,
     SyncJobRepository,
 };
-use aureon_market::{default_market_universe, HistoricalBarsRequest, MarketInstrument};
+use aureon_market::{
+    catalog_as_market_instruments, find_symbol, provider_symbol_for, HistoricalBarsRequest,
+    MarketInstrument,
+};
+use aureon_news::{NewsIntelligence, SymbolNewsBriefing};
 use aureon_paper_trading::PaperAccount;
 use aureon_paper_trading::PaperTradingEngine;
 use chrono::{Duration, Utc};
+use std::collections::HashMap;
 use tracing::info;
 use tracing::warn;
 use uuid::Uuid;
@@ -72,7 +77,7 @@ pub async fn load_instruments(
         }
     }
 
-    Ok(("static".to_string(), default_market_universe()))
+    Ok(("catalog".to_string(), catalog_as_market_instruments()))
 }
 
 pub async fn load_active_instruments(
@@ -88,6 +93,9 @@ pub async fn load_active_instruments(
 
 const CANDLE_CACHE_TTL_SECONDS: i64 = 15;
 const QUOTE_CACHE_TTL_SECONDS: i64 = 5;
+/// News changes on the order of minutes and the upstream feeds rate-limit, so
+/// briefings are cached far longer than prices.
+const NEWS_CACHE_TTL_SECONDS: i64 = 180;
 
 fn candle_cache_key(request: &HistoricalBarsRequest) -> String {
     let time_bucket = request.end.timestamp() / CANDLE_CACHE_TTL_SECONDS;
@@ -284,21 +292,93 @@ pub async fn save_paper_account(state: &AppState, account: &PaperAccount) -> Res
     Ok(())
 }
 
+/// Re-price every open position from a live quote.
+///
+/// Each position is quoted independently and a failed quote leaves that
+/// position on its previous mark rather than failing the whole refresh.
 pub async fn refresh_paper_account_marks(state: &AppState) -> Result<PaperAccount, ApiError> {
     let mut account = load_paper_account(state).await?;
-    let Some(position) = account.positions.first().cloned() else {
+    if account.positions.is_empty() {
         return Ok(account);
-    };
+    }
 
-    let request = historical_request(position.instrument.clone(), Timeframe::M5, 1)?;
-    let (_, candles) = load_candles(state, request).await?;
-    let Some(last_price) = candles.last().map(|candle| decimal_to_f64(&candle.close)) else {
+    let instruments: Vec<_> = account
+        .positions
+        .iter()
+        .map(|position| position.instrument.clone())
+        .collect();
+
+    let mut prices = HashMap::new();
+    for instrument in instruments {
+        if let Ok((_, quote)) = load_quote(state, instrument.clone()).await {
+            let price = decimal_to_f64(&quote.last_price);
+            if price > 0.0 {
+                prices.insert(instrument.symbol.to_ascii_uppercase(), price);
+            }
+        }
+    }
+
+    if prices.is_empty() {
         return Ok(account);
-    };
+    }
 
-    PaperTradingEngine::mark_to_market(&mut account, last_price);
+    PaperTradingEngine::mark_to_market(&mut account, &prices);
     save_paper_account(state, &account).await?;
     Ok(account)
+}
+
+/// Cached news + social briefing for one instrument.
+///
+/// Query terms are built from the catalog's localized names when available:
+/// searching Google News for "7203" returns noise, but "トヨタ自動車 株価"
+/// returns the actual coverage.
+pub async fn load_news_briefing(
+    state: &AppState,
+    instrument: &InstrumentId,
+    language: &str,
+    limit: usize,
+) -> SymbolNewsBriefing {
+    let cache_key = format!("{}|{}|{}", instrument.symbol, language, limit);
+    {
+        let cache = state.news_cache.lock().await;
+        if let Some(entry) = cache.get(&cache_key) {
+            if (Utc::now() - entry.fetched_at).num_seconds() <= NEWS_CACHE_TTL_SECONDS {
+                return entry.briefing.clone();
+            }
+        }
+    }
+
+    let briefing = if state.news_live {
+        let catalog_entry = find_symbol(&instrument.symbol, instrument.exchange.as_deref());
+        let query = match (catalog_entry, language) {
+            (Some(entry), "ja") => format!("{} 株価", entry.display_name_ja),
+            (Some(entry), _) => entry.display_name.clone(),
+            (None, _) => instrument.symbol.clone(),
+        };
+
+        NewsIntelligence::live_briefing(
+            &state.news_client,
+            &instrument.symbol,
+            &provider_symbol_for(instrument),
+            &query,
+            language,
+            limit,
+        )
+        .await
+    } else {
+        NewsIntelligence::offline_briefing(&instrument.symbol, limit)
+    };
+
+    let mut cache = state.news_cache.lock().await;
+    cache.insert(
+        cache_key,
+        crate::state::CachedBriefing {
+            fetched_at: Utc::now(),
+            briefing: briefing.clone(),
+        },
+    );
+
+    briefing
 }
 
 pub async fn sync_market_universe(

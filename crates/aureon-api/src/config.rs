@@ -1,4 +1,4 @@
-use aureon_core::AppEnvironment;
+use aureon_core::{AppEnvironment, TradingMode};
 use std::env;
 
 #[derive(Debug, Clone)]
@@ -17,6 +17,16 @@ pub struct ServerConfig {
     pub market_data_provider: String,
     pub market_data_base_url: Option<String>,
     pub cors_origins: Vec<String>,
+    /// Mode the demo/live toggle starts in. Always `demo` unless live trading
+    /// is explicitly enabled below.
+    pub trading_mode: TradingMode,
+    /// Real-money routing. Off unless `ENABLE_LIVE_TRADING` is set *and* a
+    /// broker credential is present.
+    pub live_trading_enabled: bool,
+    /// `live` pulls real RSS and social feeds; `mock` uses the bundled sample.
+    pub news_source: String,
+    /// Seconds between quote pushes on the realtime websocket.
+    pub stream_interval_seconds: u64,
 }
 
 impl ServerConfig {
@@ -73,6 +83,42 @@ impl ServerConfig {
             })
             .unwrap_or_default();
 
+        // Live trading needs two independent switches plus a broker
+        // credential. One stray env var must never be enough to move real
+        // money.
+        let live_trading_requested = env_bool("ENABLE_LIVE_TRADING", false);
+        let broker_credential_present = env::var("AUREON_BROKER_API_KEY")
+            .ok()
+            .map(|value| !value.trim().is_empty())
+            .unwrap_or(false);
+        let live_trading_enabled = live_trading_requested && broker_credential_present;
+        if live_trading_requested && !live_trading_enabled {
+            tracing::warn!(
+                "ENABLE_LIVE_TRADING is set but AUREON_BROKER_API_KEY is missing; staying in demo mode"
+            );
+        }
+
+        let requested_mode = env::var("TRADING_MODE")
+            .ok()
+            .and_then(|value| value.parse::<TradingMode>().ok())
+            .unwrap_or_default();
+        let trading_mode = if requested_mode.is_real_money() && !live_trading_enabled {
+            tracing::warn!("TRADING_MODE=live requested without live trading enabled; using demo");
+            TradingMode::Demo
+        } else {
+            requested_mode
+        };
+
+        let news_source = env::var("NEWS_SOURCE")
+            .unwrap_or_else(|_| "live".to_string())
+            .trim()
+            .to_ascii_lowercase();
+        let stream_interval_seconds = env::var("STREAM_INTERVAL_SECONDS")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(5)
+            .clamp(1, 60);
+
         Self {
             host,
             port,
@@ -88,6 +134,10 @@ impl ServerConfig {
             market_data_provider,
             market_data_base_url,
             cors_origins,
+            trading_mode,
+            live_trading_enabled,
+            news_source,
+            stream_interval_seconds,
         }
     }
 }

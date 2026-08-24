@@ -1,0 +1,266 @@
+//! The order ticket.
+//!
+//! Every order is priced from a freshly fetched live quote rather than from a
+//! price the client supplied — a client-supplied price is a way to book a fill
+//! at a price the market never printed, which would make demo results
+//! meaningless.
+
+use std::sync::Arc;
+
+use aureon_core::{decimal_to_f64, AssetClass, OrderType, TradeSide, TradingMode};
+use aureon_paper_trading::{
+    OrderSource, OrderRequest, PaperAccount, PaperTradingEngine, TradingError,
+};
+use axum::{
+    extract::{Query, State},
+    http::HeaderMap,
+    Json,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    error::ApiError,
+    security::{ensure_paper_trading_enabled, require_api_key},
+    services::{
+        build_instrument, load_paper_account, load_quote, refresh_paper_account_marks,
+        save_paper_account,
+    },
+    state::AppState,
+};
+
+#[derive(Debug, Deserialize)]
+pub struct PlaceOrderRequest {
+    pub symbol: String,
+    pub asset_class: String,
+    pub exchange: Option<String>,
+    /// `buy` or `sell`.
+    pub side: String,
+    /// Units to trade. Use this or `notional`, not both.
+    pub quantity: Option<f64>,
+    /// Cash amount to trade, converted to units at the live price.
+    pub notional: Option<f64>,
+    /// `market` (default), `limit`, or `stop`.
+    pub order_type: Option<String>,
+    /// `demo` (default) or `live`. Live is refused unless enabled.
+    pub mode: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PlaceOrderResponse {
+    pub status: &'static str,
+    pub mode: TradingMode,
+    /// Live price the fill was based on.
+    pub quote_price: f64,
+    pub order: aureon_paper_trading::PaperOrder,
+    pub position: Option<aureon_paper_trading::PaperPosition>,
+    pub account: PaperAccount,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ClosePositionRequest {
+    pub symbol: String,
+    pub asset_class: String,
+    pub exchange: Option<String>,
+    pub mode: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TradingModeResponse {
+    /// Mode the server is currently configured for.
+    pub mode: TradingMode,
+    /// Whether real-money routing is available at all on this deployment.
+    pub live_trading_enabled: bool,
+    pub paper_trading_enabled: bool,
+    /// Modes a client may actually request right now.
+    pub available_modes: Vec<TradingMode>,
+    /// Why live is unavailable, when it is.
+    pub live_unavailable_reason: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AccountQuery {
+    /// Re-price open positions from live quotes before returning.
+    pub refresh: Option<bool>,
+}
+
+/// What the client is allowed to do, so the UI can render the mode toggle
+/// honestly instead of offering a live switch that would fail.
+pub async fn get_trading_mode(
+    State(state): State<Arc<AppState>>,
+) -> Json<TradingModeResponse> {
+    let mut available_modes = vec![TradingMode::Demo];
+    if state.live_trading_enabled {
+        available_modes.push(TradingMode::Live);
+    }
+
+    Json(TradingModeResponse {
+        mode: state.trading_mode,
+        live_trading_enabled: state.live_trading_enabled,
+        paper_trading_enabled: state.paper_trading_enabled,
+        available_modes,
+        live_unavailable_reason: if state.live_trading_enabled {
+            None
+        } else {
+            Some(
+                "Live trading requires ENABLE_LIVE_TRADING and a broker credential. \
+                 Aureon is running in demo mode against real market prices."
+                    .to_string(),
+            )
+        },
+    })
+}
+
+pub async fn get_account(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<AccountQuery>,
+) -> Result<Json<PaperAccount>, ApiError> {
+    ensure_paper_trading_enabled(&state)?;
+
+    let account = if query.refresh.unwrap_or(true) {
+        refresh_paper_account_marks(&state).await?
+    } else {
+        load_paper_account(&state).await?
+    };
+
+    Ok(Json(account))
+}
+
+pub async fn place_order(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(payload): Json<PlaceOrderRequest>,
+) -> Result<Json<PlaceOrderResponse>, ApiError> {
+    ensure_paper_trading_enabled(&state)?;
+    require_api_key(&headers, &state)?;
+
+    let mode = resolve_mode(&state, payload.mode.as_deref())?;
+    let asset_class = payload
+        .asset_class
+        .parse::<AssetClass>()
+        .map_err(|_| ApiError::BadRequest("asset_class is invalid".to_string()))?;
+    let side = payload
+        .side
+        .parse::<TradeSide>()
+        .map_err(|_| ApiError::BadRequest("side must be buy or sell".to_string()))?;
+    let order_type = payload
+        .order_type
+        .as_deref()
+        .unwrap_or("market")
+        .parse::<OrderType>()
+        .map_err(|_| ApiError::BadRequest("order_type is invalid".to_string()))?;
+
+    if payload.quantity.is_none() && payload.notional.is_none() {
+        return Err(ApiError::BadRequest(
+            "either quantity or notional is required".to_string(),
+        ));
+    }
+
+    let instrument = build_instrument(&payload.symbol, asset_class, payload.exchange.as_deref())?;
+    let (_, quote) = load_quote(&state, instrument.clone()).await?;
+    let quote_price = decimal_to_f64(&quote.last_price);
+    if quote_price <= 0.0 {
+        return Err(ApiError::ServiceUnavailable(format!(
+            "no live price available for {}",
+            instrument.symbol
+        )));
+    }
+
+    let mut account = load_paper_account(&state).await?;
+    let receipt = PaperTradingEngine::place_order(
+        &mut account,
+        OrderRequest {
+            instrument,
+            side,
+            order_type,
+            quantity: payload.quantity,
+            notional: payload.notional,
+            mark_price: quote_price,
+            source: OrderSource::Manual,
+        },
+        mode,
+    )
+    .map_err(map_trading_error)?;
+
+    save_paper_account(&state, &account).await?;
+
+    Ok(Json(PlaceOrderResponse {
+        status: "filled",
+        mode,
+        quote_price,
+        order: receipt.order,
+        position: receipt.position,
+        account,
+    }))
+}
+
+pub async fn close_position(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(payload): Json<ClosePositionRequest>,
+) -> Result<Json<PlaceOrderResponse>, ApiError> {
+    ensure_paper_trading_enabled(&state)?;
+    require_api_key(&headers, &state)?;
+
+    let mode = resolve_mode(&state, payload.mode.as_deref())?;
+    let asset_class = payload
+        .asset_class
+        .parse::<AssetClass>()
+        .map_err(|_| ApiError::BadRequest("asset_class is invalid".to_string()))?;
+    let instrument = build_instrument(&payload.symbol, asset_class, payload.exchange.as_deref())?;
+
+    let (_, quote) = load_quote(&state, instrument.clone()).await?;
+    let quote_price = decimal_to_f64(&quote.last_price);
+    if quote_price <= 0.0 {
+        return Err(ApiError::ServiceUnavailable(format!(
+            "no live price available for {}",
+            instrument.symbol
+        )));
+    }
+
+    let mut account = load_paper_account(&state).await?;
+    let receipt = PaperTradingEngine::close_position(
+        &mut account,
+        &instrument,
+        quote_price,
+        OrderSource::Manual,
+        mode,
+    )
+    .map_err(map_trading_error)?;
+
+    save_paper_account(&state, &account).await?;
+
+    Ok(Json(PlaceOrderResponse {
+        status: "closed",
+        mode,
+        quote_price,
+        order: receipt.order,
+        position: receipt.position,
+        account,
+    }))
+}
+
+/// Resolve the requested mode, refusing live unless the deployment allows it.
+fn resolve_mode(state: &AppState, requested: Option<&str>) -> Result<TradingMode, ApiError> {
+    let mode = match requested {
+        Some(value) => value
+            .parse::<TradingMode>()
+            .map_err(|_| ApiError::BadRequest("mode must be demo or live".to_string()))?,
+        None => state.trading_mode,
+    };
+
+    if mode.is_real_money() && !state.live_trading_enabled {
+        return Err(ApiError::Forbidden(
+            "live trading is not enabled on this deployment".to_string(),
+        ));
+    }
+
+    Ok(mode)
+}
+
+fn map_trading_error(error: TradingError) -> ApiError {
+    match error {
+        TradingError::LiveTradingDisabled => ApiError::Forbidden(error.to_string()),
+        TradingError::NoPosition(_) => ApiError::BadRequest(error.to_string()),
+        other => ApiError::BadRequest(other.to_string()),
+    }
+}

@@ -1,11 +1,17 @@
-//! Heuristic news intelligence: event extraction, sentiment, and asset impact.
+//! News and social intelligence.
 //!
-//! This is not an LLM. Headlines are scored with explicit rules so the
-//! explanation path stays auditable. Swap `NewsProvider` when a licensed
-//! vendor feed is connected.
+//! Headlines are scored with an explicit lexicon rather than an LLM, so every
+//! sentiment number in the UI can be traced back to the words that produced
+//! it. The output is *structured context* — a bias, an impact estimate, an
+//! event class — that the prediction models consume alongside price. News is
+//! never the sole basis for a trading decision.
+
+pub mod feed;
 
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
+
+pub use feed::{build_pulse, parse_rss, LiveFeedClient, SocialPost, SocialPulse};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -33,6 +39,7 @@ pub struct NewsItem {
     pub published_at: DateTime<Utc>,
     pub source: String,
     pub headline: String,
+    pub url: Option<String>,
     pub related_symbols: Vec<String>,
     pub sentiment: SentimentLabel,
     pub sentiment_score: f64,
@@ -52,10 +59,55 @@ pub struct AssetNewsImpact {
     pub rationale: String,
 }
 
+/// Everything the prediction layer needs to know about a symbol's news flow,
+/// collapsed into a few numbers it can actually use as a feature.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NewsSignal {
+    pub symbol: String,
+    /// Blended headline + social sentiment in `[-1, 1]`.
+    pub bias: f64,
+    /// How much attention this symbol is getting, in `[0, 1]`.
+    pub attention: f64,
+    /// Confidence in the bias, driven by sample size and source agreement.
+    pub confidence: f64,
+    pub headline_count: usize,
+    pub social_post_count: usize,
+    pub dominant_event: EventKind,
+    pub label: SentimentLabel,
+}
+
+impl NewsSignal {
+    pub fn neutral(symbol: &str) -> Self {
+        Self {
+            symbol: symbol.to_ascii_uppercase(),
+            bias: 0.0,
+            attention: 0.0,
+            confidence: 0.0,
+            headline_count: 0,
+            social_post_count: 0,
+            dominant_event: EventKind::Unknown,
+            label: SentimentLabel::Neutral,
+        }
+    }
+}
+
+/// The full picture for one symbol: the articles, the chatter, and the
+/// distilled signal.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SymbolNewsBriefing {
+    pub symbol: String,
+    pub generated_at: DateTime<Utc>,
+    pub items: Vec<NewsItem>,
+    pub social: SocialPulse,
+    pub impact: AssetNewsImpact,
+    pub signal: NewsSignal,
+}
+
 pub trait NewsProvider: Send + Sync {
     fn latest(&self, limit: usize) -> Vec<NewsItem>;
 }
 
+/// Offline fallback used by tests and by deployments with no outbound network.
 pub struct MockNewsProvider;
 
 impl NewsProvider for MockNewsProvider {
@@ -64,70 +116,106 @@ impl NewsProvider for MockNewsProvider {
     }
 }
 
+/// Positive tokens and their weights. Japanese entries matter because TSE
+/// coverage is overwhelmingly Japanese-language.
+const POSITIVE_TOKENS: [(&str, f64); 22] = [
+    ("surge", 0.35),
+    ("soar", 0.34),
+    ("rally", 0.30),
+    ("jump", 0.26),
+    ("beat", 0.28),
+    ("record", 0.22),
+    ("approval", 0.20),
+    ("growth", 0.18),
+    ("upgrade", 0.18),
+    ("profit", 0.16),
+    ("outperform", 0.22),
+    ("buyback", 0.20),
+    ("dividend hike", 0.20),
+    ("上昇", 0.30),
+    ("急騰", 0.35),
+    ("最高益", 0.32),
+    ("好調", 0.24),
+    ("増益", 0.28),
+    ("上方修正", 0.32),
+    ("増配", 0.22),
+    ("黒字", 0.24),
+    ("提携", 0.14),
+];
+
+/// Negative tokens and their weights.
+const NEGATIVE_TOKENS: [(&str, f64); 22] = [
+    ("crash", -0.40),
+    ("plunge", -0.35),
+    ("slump", -0.28),
+    ("miss", -0.28),
+    ("ban", -0.26),
+    ("lawsuit", -0.22),
+    ("downgrade", -0.20),
+    ("recession", -0.24),
+    ("panic", -0.30),
+    ("probe", -0.20),
+    ("recall", -0.24),
+    ("layoff", -0.18),
+    ("fraud", -0.34),
+    ("下落", -0.30),
+    ("急落", -0.35),
+    ("赤字", -0.30),
+    ("減益", -0.28),
+    ("下方修正", -0.32),
+    ("不祥事", -0.34),
+    ("リコール", -0.24),
+    ("提訴", -0.22),
+    ("減配", -0.24),
+];
+
 pub struct NewsIntelligence;
 
 impl NewsIntelligence {
+    /// Score a headline into a sentiment label, a signed score, and an event
+    /// class. Matching is case-insensitive for Latin text and literal for
+    /// Japanese, which has no case to fold.
     pub fn analyze_headline(headline: &str, symbols: &[String]) -> (SentimentLabel, f64, EventKind) {
         let text = headline.to_ascii_lowercase();
-        let event = classify_event(&text);
+        let event = classify_event(&text, headline);
         let mut score: f64 = 0.0;
 
-        for token in [
-            ("surge", 0.35),
-            ("rally", 0.30),
-            ("beat", 0.28),
-            ("record", 0.22),
-            ("approval", 0.20),
-            ("growth", 0.18),
-            ("upgrade", 0.18),
-        ] {
-            if text.contains(token.0) {
-                score += token.1;
+        for (token, weight) in POSITIVE_TOKENS {
+            if contains_token(&text, headline, token) {
+                score += weight;
             }
         }
-        for token in [
-            ("crash", -0.40),
-            ("plunge", -0.35),
-            ("miss", -0.28),
-            ("ban", -0.26),
-            ("lawsuit", -0.22),
-            ("downgrade", -0.20),
-            ("recession", -0.24),
-            ("panic", -0.30),
-        ] {
-            if text.contains(token.0) {
-                score += token.1;
+        for (token, weight) in NEGATIVE_TOKENS {
+            if contains_token(&text, headline, token) {
+                score += weight;
             }
         }
 
-        if !symbols.is_empty() && symbols.iter().any(|symbol| {
-            text.contains(&symbol.to_ascii_lowercase())
-        }) {
+        // A headline that names the symbol is more likely to be about it than
+        // one that merely mentions the sector, so its score carries more.
+        if !symbols.is_empty()
+            && symbols
+                .iter()
+                .any(|symbol| text.contains(&symbol.to_ascii_lowercase()))
+        {
             score *= 1.1;
         }
 
         let score = score.clamp(-1.0, 1.0);
-        let sentiment = if score > 0.08 {
-            SentimentLabel::Positive
-        } else if score < -0.08 {
-            SentimentLabel::Negative
-        } else {
-            SentimentLabel::Neutral
-        };
-
-        (sentiment, score, event)
+        (label_for(score), score, event)
     }
 
+    /// Fill in the derived fields of a raw feed item.
     pub fn enrich(mut item: NewsItem) -> NewsItem {
-        let (sentiment, score, event) = Self::analyze_headline(&item.headline, &item.related_symbols);
+        let (sentiment, score, event) =
+            Self::analyze_headline(&item.headline, &item.related_symbols);
         item.sentiment = sentiment;
         item.sentiment_score = score;
         item.event = event;
         item.impact_score = score.abs().clamp(0.0, 1.0);
-        item.summary = format!(
-            "{:?} event with {sentiment:?} sentiment ({score:.2})",
-            item.event
-        );
+        if item.summary.is_empty() {
+            item.summary = format!("{event:?} event with {sentiment:?} sentiment ({score:.2})");
+        }
         item
     }
 
@@ -154,28 +242,33 @@ impl NewsIntelligence {
             };
         }
 
-        let net_sentiment = related.iter().map(|item| item.sentiment_score).sum::<f64>()
-            / related.len() as f64;
+        // Recent headlines dominate: a week-old story should not steer a
+        // short-horizon forecast as hard as one from an hour ago.
+        let now = Utc::now();
+        let weight_total: f64 = related
+            .iter()
+            .map(|item| recency_weight(now, item.published_at))
+            .sum::<f64>()
+            .max(1e-6);
+        let net_sentiment = related
+            .iter()
+            .map(|item| item.sentiment_score * recency_weight(now, item.published_at))
+            .sum::<f64>()
+            / weight_total;
+
         let impact_score = related
             .iter()
             .map(|item| item.impact_score)
             .fold(0.0, f64::max);
         let dominant_event = related
             .iter()
-            .max_by(|a, b| {
-                a.impact_score
-                    .partial_cmp(&b.impact_score)
+            .max_by(|left, right| {
+                left.impact_score
+                    .partial_cmp(&right.impact_score)
                     .unwrap_or(std::cmp::Ordering::Equal)
             })
             .map(|item| item.event)
             .unwrap_or(EventKind::Unknown);
-        let bias = if net_sentiment > 0.08 {
-            SentimentLabel::Positive
-        } else if net_sentiment < -0.08 {
-            SentimentLabel::Negative
-        } else {
-            SentimentLabel::Neutral
-        };
 
         AssetNewsImpact {
             symbol: symbol_upper,
@@ -183,7 +276,7 @@ impl NewsIntelligence {
             impact_score,
             item_count: related.len(),
             dominant_event,
-            bias,
+            bias: label_for(net_sentiment),
             rationale: format!(
                 "{} related headlines; dominant {:?} with net sentiment {:.2}",
                 related.len(),
@@ -193,6 +286,58 @@ impl NewsIntelligence {
         }
     }
 
+    /// Blend headline impact and social chatter into a single model feature.
+    ///
+    /// Headlines carry more weight than social posts (0.65 / 0.35) because
+    /// retail chatter is noisier and more easily brigaded.
+    pub fn build_signal(impact: &AssetNewsImpact, social: &SocialPulse) -> NewsSignal {
+        let headline_weight = if impact.item_count == 0 { 0.0 } else { 0.65 };
+        let social_weight = if social.post_count == 0 { 0.0 } else { 0.35 };
+        let total_weight = headline_weight + social_weight;
+
+        let bias = if total_weight <= f64::EPSILON {
+            0.0
+        } else {
+            (impact.net_sentiment * headline_weight
+                + social.weighted_sentiment * social_weight)
+                / total_weight
+        };
+
+        // Attention saturates: the difference between 20 and 200 articles
+        // matters far less than the difference between 0 and 5.
+        let volume = impact.item_count as f64 + social.post_count as f64;
+        let attention = (volume / (volume + 12.0)).clamp(0.0, 1.0);
+
+        // Confidence grows with sample size and shrinks when the two sources
+        // point in opposite directions.
+        let sources_agree = if impact.item_count > 0 && social.post_count > 0 {
+            if impact.net_sentiment.signum() == social.weighted_sentiment.signum() {
+                1.0
+            } else {
+                0.55
+            }
+        } else {
+            0.8
+        };
+        let confidence = if total_weight <= f64::EPSILON {
+            0.0
+        } else {
+            (attention * sources_agree).clamp(0.0, 1.0)
+        };
+
+        NewsSignal {
+            symbol: impact.symbol.clone(),
+            bias: bias.clamp(-1.0, 1.0),
+            attention,
+            confidence,
+            headline_count: impact.item_count,
+            social_post_count: social.post_count,
+            dominant_event: impact.dominant_event,
+            label: label_for(bias),
+        }
+    }
+
+    /// Offline briefing from the bundled sample feed.
     pub fn briefing(limit: usize) -> Vec<NewsItem> {
         MockNewsProvider
             .latest(limit)
@@ -200,24 +345,115 @@ impl NewsIntelligence {
             .map(Self::enrich)
             .collect()
     }
+
+    /// Live briefing for one symbol, pulling headlines and social in parallel.
+    ///
+    /// Every source degrades independently: a dead feed yields an empty list
+    /// rather than failing the whole briefing.
+    pub async fn live_briefing(
+        client: &LiveFeedClient,
+        symbol: &str,
+        provider_symbol: &str,
+        query: &str,
+        language: &str,
+        limit: usize,
+    ) -> SymbolNewsBriefing {
+        let limit = limit.clamp(1, 50);
+        let (yahoo, google, social) = tokio::join!(
+            client.yahoo_headlines(provider_symbol, symbol, limit),
+            client.google_news(query, symbol, language, limit),
+            client.reddit_pulse(query, symbol, limit),
+        );
+
+        let mut items: Vec<NewsItem> = yahoo
+            .into_iter()
+            .chain(google)
+            .map(Self::enrich)
+            .collect();
+
+        // Two feeds routinely carry the same story; keep one copy.
+        items.sort_by(|left, right| right.published_at.cmp(&left.published_at));
+        items.dedup_by(|left, right| left.headline.eq_ignore_ascii_case(&right.headline));
+        items.truncate(limit);
+
+        let impact = Self::impact_for_symbol(&items, symbol);
+        let signal = Self::build_signal(&impact, &social);
+
+        SymbolNewsBriefing {
+            symbol: symbol.to_ascii_uppercase(),
+            generated_at: Utc::now(),
+            items,
+            social,
+            impact,
+            signal,
+        }
+    }
+
+    /// Offline equivalent of [`Self::live_briefing`], used when the deployment
+    /// has no outbound network or the caller explicitly asks for mock data.
+    pub fn offline_briefing(symbol: &str, limit: usize) -> SymbolNewsBriefing {
+        let items = Self::briefing(limit);
+        let impact = Self::impact_for_symbol(&items, symbol);
+        let social = SocialPulse::empty(symbol);
+        let signal = Self::build_signal(&impact, &social);
+
+        SymbolNewsBriefing {
+            symbol: symbol.to_ascii_uppercase(),
+            generated_at: Utc::now(),
+            items,
+            social,
+            impact,
+            signal,
+        }
+    }
 }
 
 pub fn news_subsystem_ready() -> bool {
     true
 }
 
-fn classify_event(text: &str) -> EventKind {
-    if text.contains("earnings") || text.contains("eps") || text.contains("revenue") {
+/// Headlines decay to half weight after roughly a day.
+fn recency_weight(now: DateTime<Utc>, published_at: DateTime<Utc>) -> f64 {
+    let age_hours = (now - published_at).num_minutes().max(0) as f64 / 60.0;
+    0.5f64.powf(age_hours / 24.0).clamp(0.05, 1.0)
+}
+
+fn label_for(score: f64) -> SentimentLabel {
+    if score > 0.08 {
+        SentimentLabel::Positive
+    } else if score < -0.08 {
+        SentimentLabel::Negative
+    } else {
+        SentimentLabel::Neutral
+    }
+}
+
+/// ASCII tokens match against the lowercased text; non-ASCII tokens (Japanese)
+/// match against the original, since `to_ascii_lowercase` leaves them alone
+/// but the lowercased copy is the wrong thing to reason about.
+fn contains_token(lowercased: &str, original: &str, token: &str) -> bool {
+    if token.is_ascii() {
+        lowercased.contains(token)
+    } else {
+        original.contains(token)
+    }
+}
+
+fn classify_event(text: &str, original: &str) -> EventKind {
+    let has = |token: &str| contains_token(text, original, token);
+
+    if has("earnings") || has("eps") || has("revenue") || has("決算") || has("業績") {
         EventKind::Earnings
-    } else if text.contains("fed") || text.contains("inflation") || text.contains("rate") {
+    } else if has("fed") || has("inflation") || has("rate") || has("日銀") || has("金利") {
         EventKind::Macro
-    } else if text.contains("sec") || text.contains("ban") || text.contains("regulation") {
+    } else if has("sec ") || has("regulation") || has("regulator") || has("規制") || has("当局") {
         EventKind::Regulation
-    } else if text.contains("war") || text.contains("sanction") || text.contains("geopolit") {
+    } else if has("war") || has("sanction") || has("geopolit") || has("制裁") || has("紛争") {
         EventKind::Geopolitics
-    } else if text.contains("launch") || text.contains("product") || text.contains("upgrade") {
+    } else if has("launch") || has("product") || has("upgrade") || has("新製品") || has("発売") {
         EventKind::Product
-    } else if text.contains("etf") || text.contains("inflow") || text.contains("outflow") {
+    } else if has("etf") || has("inflow") || has("outflow") || has("資金流入") || has("自社株買い")
+    {
         EventKind::Flow
     } else {
         EventKind::Unknown
@@ -226,67 +462,51 @@ fn classify_event(text: &str) -> EventKind {
 
 fn sample_feed() -> Vec<NewsItem> {
     let now = Utc::now();
+    let make = |id: &str, minutes: i64, headline: &str, symbols: Vec<&str>| NewsItem {
+        id: id.to_string(),
+        published_at: now - Duration::minutes(minutes),
+        source: "mock-wire".to_string(),
+        headline: headline.to_string(),
+        url: None,
+        related_symbols: symbols.into_iter().map(str::to_string).collect(),
+        sentiment: SentimentLabel::Neutral,
+        sentiment_score: 0.0,
+        event: EventKind::Unknown,
+        impact_score: 0.0,
+        summary: String::new(),
+    };
+
     vec![
-        NewsItem {
-            id: "n-1".to_string(),
-            published_at: now - Duration::minutes(18),
-            source: "mock-wire".to_string(),
-            headline: "Bitcoin ETF inflows surge as risk appetite returns".to_string(),
-            related_symbols: vec!["BTCUSD".to_string(), "BTC-USD".to_string()],
-            sentiment: SentimentLabel::Neutral,
-            sentiment_score: 0.0,
-            event: EventKind::Unknown,
-            impact_score: 0.0,
-            summary: String::new(),
-        },
-        NewsItem {
-            id: "n-2".to_string(),
-            published_at: now - Duration::minutes(41),
-            source: "mock-wire".to_string(),
-            headline: "Apple beats earnings estimates on services growth".to_string(),
-            related_symbols: vec!["AAPL".to_string()],
-            sentiment: SentimentLabel::Neutral,
-            sentiment_score: 0.0,
-            event: EventKind::Unknown,
-            impact_score: 0.0,
-            summary: String::new(),
-        },
-        NewsItem {
-            id: "n-3".to_string(),
-            published_at: now - Duration::hours(2),
-            source: "mock-wire".to_string(),
-            headline: "Toyota faces lawsuit after production miss in Japan".to_string(),
-            related_symbols: vec!["7203".to_string()],
-            sentiment: SentimentLabel::Neutral,
-            sentiment_score: 0.0,
-            event: EventKind::Unknown,
-            impact_score: 0.0,
-            summary: String::new(),
-        },
-        NewsItem {
-            id: "n-4".to_string(),
-            published_at: now - Duration::hours(3),
-            source: "mock-wire".to_string(),
-            headline: "Fed officials signal patience as inflation cools".to_string(),
-            related_symbols: vec!["SPY".to_string(), "QQQ".to_string()],
-            sentiment: SentimentLabel::Neutral,
-            sentiment_score: 0.0,
-            event: EventKind::Unknown,
-            impact_score: 0.0,
-            summary: String::new(),
-        },
-        NewsItem {
-            id: "n-5".to_string(),
-            published_at: now - Duration::hours(5),
-            source: "mock-wire".to_string(),
-            headline: "SEC regulation review weighs on crypto risk appetite".to_string(),
-            related_symbols: vec!["BTCUSD".to_string(), "ETHUSD".to_string()],
-            sentiment: SentimentLabel::Neutral,
-            sentiment_score: 0.0,
-            event: EventKind::Unknown,
-            impact_score: 0.0,
-            summary: String::new(),
-        },
+        make(
+            "n-1",
+            18,
+            "Bitcoin ETF inflows surge as risk appetite returns",
+            vec!["BTCUSD", "BTC-USD"],
+        ),
+        make(
+            "n-2",
+            41,
+            "Apple beats earnings estimates on services growth",
+            vec!["AAPL"],
+        ),
+        make(
+            "n-3",
+            120,
+            "Toyota faces lawsuit after production miss in Japan",
+            vec!["7203"],
+        ),
+        make(
+            "n-4",
+            180,
+            "Fed officials signal patience as inflation cools",
+            vec!["SPY", "QQQ"],
+        ),
+        make(
+            "n-5",
+            300,
+            "SEC regulation review weighs on crypto risk appetite",
+            vec!["BTCUSD", "ETHUSD"],
+        ),
     ]
 }
 
@@ -296,13 +516,27 @@ mod tests {
 
     #[test]
     fn scores_positive_headline() {
-        let (sentiment, score, event) = NewsIntelligence::analyze_headline(
-            "Bitcoin ETF inflows surge",
-            &["BTCUSD".to_string()],
-        );
+        let (sentiment, score, event) =
+            NewsIntelligence::analyze_headline("Bitcoin ETF inflows surge", &["BTCUSD".to_string()]);
         assert_eq!(sentiment, SentimentLabel::Positive);
         assert!(score > 0.0);
         assert_eq!(event, EventKind::Flow);
+    }
+
+    #[test]
+    fn scores_japanese_headline() {
+        let (sentiment, score, event) =
+            NewsIntelligence::analyze_headline("トヨタ、通期決算で最高益　株価は急騰", &[]);
+        assert_eq!(sentiment, SentimentLabel::Positive);
+        assert!(score > 0.3, "score was {score}");
+        assert_eq!(event, EventKind::Earnings);
+    }
+
+    #[test]
+    fn scores_negative_japanese_headline() {
+        let (sentiment, _, _) =
+            NewsIntelligence::analyze_headline("業績を下方修正、通期は赤字の見通し", &[]);
+        assert_eq!(sentiment, SentimentLabel::Negative);
     }
 
     #[test]
@@ -311,5 +545,103 @@ mod tests {
         let impact = NewsIntelligence::impact_for_symbol(&items, "AAPL");
         assert!(impact.item_count >= 1);
         assert_eq!(impact.bias, SentimentLabel::Positive);
+    }
+
+    #[test]
+    fn recent_headlines_outweigh_old_ones() {
+        let now = Utc::now();
+        let item = |minutes: i64, headline: &str| {
+            NewsIntelligence::enrich(NewsItem {
+                id: headline.to_string(),
+                published_at: now - Duration::minutes(minutes),
+                source: "test".to_string(),
+                headline: headline.to_string(),
+                url: None,
+                related_symbols: vec!["AAPL".to_string()],
+                sentiment: SentimentLabel::Neutral,
+                sentiment_score: 0.0,
+                event: EventKind::Unknown,
+                impact_score: 0.0,
+                summary: String::new(),
+            })
+        };
+
+        let impact = NewsIntelligence::impact_for_symbol(
+            &[
+                item(5, "Apple shares surge on record quarter"),
+                item(60 * 24 * 7, "Apple shares crash after fraud claim"),
+            ],
+            "AAPL",
+        );
+
+        assert!(
+            impact.net_sentiment > 0.0,
+            "stale bad news outweighed fresh good news: {}",
+            impact.net_sentiment
+        );
+    }
+
+    #[test]
+    fn unknown_symbol_has_no_impact() {
+        let items = NewsIntelligence::briefing(5);
+        let impact = NewsIntelligence::impact_for_symbol(&items, "NOSUCH");
+        assert_eq!(impact.item_count, 0);
+        assert_eq!(impact.bias, SentimentLabel::Neutral);
+    }
+
+    #[test]
+    fn signal_is_neutral_without_any_coverage() {
+        let impact = NewsIntelligence::impact_for_symbol(&[], "AAPL");
+        let signal = NewsIntelligence::build_signal(&impact, &SocialPulse::empty("AAPL"));
+
+        assert_eq!(signal.bias, 0.0);
+        assert_eq!(signal.confidence, 0.0);
+        assert_eq!(signal.label, SentimentLabel::Neutral);
+    }
+
+    #[test]
+    fn disagreeing_sources_lower_confidence() {
+        let items = NewsIntelligence::briefing(5);
+        let impact = NewsIntelligence::impact_for_symbol(&items, "AAPL");
+
+        let agreeing = SocialPulse {
+            weighted_sentiment: 0.5,
+            post_count: 10,
+            ..SocialPulse::empty("AAPL")
+        };
+        let disagreeing = SocialPulse {
+            weighted_sentiment: -0.5,
+            post_count: 10,
+            ..SocialPulse::empty("AAPL")
+        };
+
+        let confident = NewsIntelligence::build_signal(&impact, &agreeing);
+        let conflicted = NewsIntelligence::build_signal(&impact, &disagreeing);
+
+        assert!(confident.confidence > conflicted.confidence);
+    }
+
+    #[test]
+    fn attention_rises_with_coverage() {
+        let items = NewsIntelligence::briefing(5);
+        let impact = NewsIntelligence::impact_for_symbol(&items, "AAPL");
+        let quiet = NewsIntelligence::build_signal(&impact, &SocialPulse::empty("AAPL"));
+        let loud = NewsIntelligence::build_signal(
+            &impact,
+            &SocialPulse {
+                post_count: 40,
+                weighted_sentiment: 0.2,
+                ..SocialPulse::empty("AAPL")
+            },
+        );
+
+        assert!(loud.attention > quiet.attention);
+    }
+
+    #[test]
+    fn offline_briefing_never_fails() {
+        let briefing = NewsIntelligence::offline_briefing("AAPL", 5);
+        assert!(!briefing.items.is_empty());
+        assert_eq!(briefing.social.post_count, 0);
     }
 }

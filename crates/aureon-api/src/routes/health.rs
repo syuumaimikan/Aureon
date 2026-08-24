@@ -15,6 +15,8 @@ pub struct HealthResponse {
     pub paper_trading_enabled: bool,
     pub auto_sync_enabled: bool,
     pub auth_enabled: bool,
+    pub trading_mode: &'static str,
+    pub live_trading_enabled: bool,
     pub server_time: DateTime<Utc>,
     pub uptime_seconds: i64,
 }
@@ -33,6 +35,8 @@ pub async fn health_check(State(state): State<Arc<AppState>>) -> Json<HealthResp
         paper_trading_enabled: state.paper_trading_enabled,
         auto_sync_enabled: state.auto_sync_enabled,
         auth_enabled: state.api_key.is_some(),
+        trading_mode: state.trading_mode.as_str(),
+        live_trading_enabled: state.live_trading_enabled,
         server_time: now,
         uptime_seconds: uptime,
     })

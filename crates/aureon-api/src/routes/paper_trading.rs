@@ -93,6 +93,7 @@ pub async fn execute_signal(
         instrument.clone(),
         candles.clone(),
         payload.horizon_minutes.unwrap_or(60),
+        state.trading_mode,
     );
     save_paper_account(&state, &account).await?;
 

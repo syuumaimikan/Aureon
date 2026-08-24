@@ -11,4 +11,5 @@ aureon-portfolio = { path = "../aureon-portfolio" }
 chrono.workspace = true
 rust_decimal.workspace = true
 serde.workspace = true
+thiserror.workspace = true
 uuid.workspace = true

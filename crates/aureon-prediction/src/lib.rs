@@ -1,9 +1,11 @@
 pub mod forecast;
+pub mod news_context;
 
 pub use forecast::{
     ChartForecast, ForecastCandle, ForecastEngine, ForecastNarrative, ForecastPoint,
-    ForecastScenario,
+    ForecastScenario, SessionCalendar,
 };
+pub use news_context::{apply_news_context, NewsAdjustment, NewsContext};
 
 use aureon_core::{
     candle_closes_to_f64, candle_volumes_to_f64, AiPrediction, Candle, DirectionalProbabilities,

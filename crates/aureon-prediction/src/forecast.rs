@@ -12,11 +12,62 @@
 //! is why the band fans out with the square root of time instead of linearly.
 
 use aureon_core::{
-    candle_closes_to_f64, decimal_to_f64, AiPrediction, Candle, DirectionalProbabilities,
-    InstrumentId, SignalDirection, Timeframe,
+    candle_closes_to_f64, decimal_to_f64, AiPrediction, AssetClass, Candle,
+    DirectionalProbabilities, InstrumentId, SignalDirection, Timeframe,
 };
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Datelike, Duration, Utc, Weekday};
 use serde::{Deserialize, Serialize};
+
+/// When a market is open, for the purpose of placing future bars.
+///
+/// Without this a daily stock forecast puts bars on Saturday and Sunday, and
+/// the chart shows a projection for days the exchange is shut.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionCalendar {
+    /// Trades every day: crypto.
+    Continuous,
+    /// Weekdays only: equities, ETFs, indices, FX, and futures.
+    ///
+    /// Exchange holidays are not modelled — that needs a per-venue calendar,
+    /// and being off by one holiday is far less wrong than drawing weekends.
+    Weekdays,
+}
+
+impl SessionCalendar {
+    /// The calendar an asset class trades on.
+    pub fn for_asset_class(asset_class: AssetClass) -> Self {
+        match asset_class {
+            AssetClass::Crypto => Self::Continuous,
+            AssetClass::Stock
+            | AssetClass::Etf
+            | AssetClass::Forex
+            | AssetClass::Commodity
+            | AssetClass::Index => Self::Weekdays,
+        }
+    }
+
+    fn is_open(&self, timestamp: DateTime<Utc>) -> bool {
+        match self {
+            Self::Continuous => true,
+            Self::Weekdays => !matches!(timestamp.weekday(), Weekday::Sat | Weekday::Sun),
+        }
+    }
+
+    /// Advance `from` by `bar_seconds`, skipping over any closed days.
+    fn next_bar(&self, from: DateTime<Utc>, bar_seconds: i64) -> DateTime<Utc> {
+        let mut candidate = from + Duration::seconds(bar_seconds);
+        // A whole weekend is at most two skips for daily bars, but intraday
+        // bars need many; cap the walk so a bad calendar cannot spin forever.
+        for _ in 0..(2 * 24 * 60) {
+            if self.is_open(candidate) {
+                return candidate;
+            }
+            candidate += Duration::seconds(bar_seconds);
+        }
+        candidate
+    }
+}
 
 /// One future bar of the projected distribution.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -84,6 +135,7 @@ pub struct ChartForecast {
     pub horizon_steps: u32,
     pub horizon_minutes: u32,
     pub bar_seconds: i64,
+    pub session: SessionCalendar,
     pub points: Vec<ForecastPoint>,
     pub candles: Vec<ForecastCandle>,
     pub scenarios: Vec<ForecastScenario>,
@@ -114,6 +166,7 @@ impl ForecastEngine {
         prediction: &AiPrediction,
         timeframe: Timeframe,
         horizon_steps: u32,
+        session: SessionCalendar,
     ) -> Option<ChartForecast> {
         if candles.len() < 5 || horizon_steps == 0 {
             return None;
@@ -143,12 +196,13 @@ impl ForecastEngine {
         let mut points = Vec::with_capacity(horizon_steps as usize);
         let mut candles_out = Vec::with_capacity(horizon_steps as usize);
         let mut previous_close = anchor_price;
+        let mut timestamp = last.timestamp;
 
         for step in 1..=horizon_steps {
             let elapsed = step as f64;
             let spread = effective_sigma * elapsed.sqrt();
             let median = anchor_price * (drift_per_bar * elapsed).exp();
-            let timestamp = last.timestamp + Duration::seconds(bar_seconds * step as i64);
+            timestamp = session.next_bar(timestamp, bar_seconds);
 
             let point = ForecastPoint {
                 timestamp,
@@ -194,6 +248,7 @@ impl ForecastEngine {
             horizon_steps,
             horizon_minutes,
             bar_seconds,
+            session,
             points,
             candles: candles_out,
             scenarios,
@@ -370,7 +425,8 @@ fn build_narrative(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aureon_core::{AssetClass, PredictionInterval};
+    use aureon_core::PredictionInterval;
+    use chrono::TimeZone;
     use rust_decimal::Decimal;
     use uuid::Uuid;
 
@@ -420,7 +476,13 @@ mod tests {
     #[test]
     fn projects_requested_number_of_future_bars() {
         let forecast =
-            ForecastEngine::project(&candles(40, 0.5), &prediction(0.02, 0.7), Timeframe::M5, 12)
+            ForecastEngine::project(
+                &candles(40, 0.5),
+                &prediction(0.02, 0.7),
+                Timeframe::M5,
+                12,
+                SessionCalendar::Continuous,
+            )
                 .expect("forecast should build");
 
         assert_eq!(forecast.points.len(), 12);
@@ -432,7 +494,13 @@ mod tests {
     fn future_timestamps_continue_the_series() {
         let history = candles(40, 0.5);
         let last = history.last().unwrap().timestamp;
-        let forecast = ForecastEngine::project(&history, &prediction(0.01, 0.7), Timeframe::M5, 3)
+        let forecast = ForecastEngine::project(
+            &history,
+            &prediction(0.01, 0.7),
+            Timeframe::M5,
+            3,
+            SessionCalendar::Continuous,
+        )
             .expect("forecast should build");
 
         assert_eq!(forecast.points[0].timestamp, last + Duration::minutes(5));
@@ -443,7 +511,13 @@ mod tests {
     fn median_path_lands_on_the_predicted_return() {
         let history = candles(40, 0.5);
         let anchor = decimal_to_f64(&history.last().unwrap().close);
-        let forecast = ForecastEngine::project(&history, &prediction(0.05, 0.7), Timeframe::M5, 10)
+        let forecast = ForecastEngine::project(
+            &history,
+            &prediction(0.05, 0.7),
+            Timeframe::M5,
+            10,
+            SessionCalendar::Continuous,
+        )
             .expect("forecast should build");
 
         let realized = (forecast.points.last().unwrap().median - anchor) / anchor;
@@ -456,7 +530,13 @@ mod tests {
     #[test]
     fn uncertainty_band_widens_with_time() {
         let forecast =
-            ForecastEngine::project(&candles(40, 0.4), &prediction(0.01, 0.6), Timeframe::M5, 10)
+            ForecastEngine::project(
+                &candles(40, 0.4),
+                &prediction(0.01, 0.6),
+                Timeframe::M5,
+                10,
+                SessionCalendar::Continuous,
+            )
                 .expect("forecast should build");
 
         let first = forecast.points.first().unwrap();
@@ -474,7 +554,13 @@ mod tests {
     fn bearish_prediction_projects_downward() {
         let history = candles(40, 0.5);
         let anchor = decimal_to_f64(&history.last().unwrap().close);
-        let forecast = ForecastEngine::project(&history, &prediction(-0.03, 0.6), Timeframe::M5, 8)
+        let forecast = ForecastEngine::project(
+            &history,
+            &prediction(-0.03, 0.6),
+            Timeframe::M5,
+            8,
+            SessionCalendar::Continuous,
+        )
             .expect("forecast should build");
 
         assert!(forecast.points.last().unwrap().median < anchor);
@@ -483,8 +569,14 @@ mod tests {
     #[test]
     fn refuses_to_forecast_without_enough_history() {
         assert!(
-            ForecastEngine::project(&candles(3, 0.5), &prediction(0.01, 0.6), Timeframe::M5, 5)
-                .is_none()
+            ForecastEngine::project(
+                &candles(3, 0.5),
+                &prediction(0.01, 0.6),
+                Timeframe::M5,
+                5,
+                SessionCalendar::Continuous,
+            )
+            .is_none()
         );
     }
 
@@ -498,7 +590,13 @@ mod tests {
     #[test]
     fn scenarios_bracket_the_median() {
         let forecast =
-            ForecastEngine::project(&candles(40, 0.5), &prediction(0.01, 0.6), Timeframe::M5, 6)
+            ForecastEngine::project(
+                &candles(40, 0.5),
+                &prediction(0.01, 0.6),
+                Timeframe::M5,
+                6,
+                SessionCalendar::Continuous,
+            )
                 .expect("forecast should build");
 
         let bullish = forecast
@@ -513,5 +611,92 @@ mod tests {
             .unwrap();
 
         assert!(bullish.end_price > bearish.end_price);
+    }
+    #[test]
+    fn weekday_calendar_skips_weekends() {
+        // Friday 2026-08-21, daily bars.
+        let friday = chrono::Utc
+            .with_ymd_and_hms(2026, 8, 21, 20, 0, 0)
+            .single()
+            .expect("fixed timestamp should be valid");
+        let history = (0..30)
+            .map(|index| {
+                let price = 100.0 + index as f64 * 0.4;
+                let decimal = Decimal::from_str_exact(&format!("{price:.4}")).unwrap();
+                Candle {
+                    timestamp: friday - Duration::days(29 - index),
+                    open: decimal,
+                    high: decimal,
+                    low: decimal,
+                    close: decimal,
+                    volume: Decimal::new(1_000, 0),
+                }
+            })
+            .collect::<Vec<_>>();
+
+        let forecast = ForecastEngine::project(
+            &history,
+            &prediction(0.01, 0.6),
+            Timeframe::D1,
+            5,
+            SessionCalendar::Weekdays,
+        )
+        .expect("forecast should build");
+
+        for point in &forecast.points {
+            assert!(
+                !matches!(point.timestamp.weekday(), Weekday::Sat | Weekday::Sun),
+                "forecast placed a bar on {}",
+                point.timestamp
+            );
+        }
+        // Friday + 1 trading day is Monday, not Saturday.
+        assert_eq!(forecast.points[0].timestamp.weekday(), Weekday::Mon);
+    }
+
+    #[test]
+    fn continuous_calendar_keeps_weekend_bars() {
+        let saturday = chrono::Utc
+            .with_ymd_and_hms(2026, 8, 21, 20, 0, 0)
+            .single()
+            .expect("fixed timestamp should be valid");
+        let history = (0..30)
+            .map(|index| {
+                let price = 100.0 + index as f64 * 0.4;
+                let decimal = Decimal::from_str_exact(&format!("{price:.4}")).unwrap();
+                Candle {
+                    timestamp: saturday - Duration::days(29 - index),
+                    open: decimal,
+                    high: decimal,
+                    low: decimal,
+                    close: decimal,
+                    volume: Decimal::new(1_000, 0),
+                }
+            })
+            .collect::<Vec<_>>();
+
+        let forecast = ForecastEngine::project(
+            &history,
+            &prediction(0.01, 0.6),
+            Timeframe::D1,
+            3,
+            SessionCalendar::Continuous,
+        )
+        .expect("forecast should build");
+
+        // Crypto trades every day, so the next bar is simply the next day.
+        assert_eq!(forecast.points[0].timestamp, saturday + Duration::days(1));
+    }
+
+    #[test]
+    fn calendar_is_chosen_from_the_asset_class() {
+        assert_eq!(
+            SessionCalendar::for_asset_class(AssetClass::Crypto),
+            SessionCalendar::Continuous
+        );
+        assert_eq!(
+            SessionCalendar::for_asset_class(AssetClass::Stock),
+            SessionCalendar::Weekdays
+        );
     }
 }
