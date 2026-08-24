@@ -85,3 +85,62 @@ When PostgreSQL persistence is enabled, paper trading state is saved in the `pap
 Executed paper-trading decision runs are also stored in `paper_trade_runs`, including the decision and resulting account snapshot, and can be retrieved from the history endpoint.
 
 Mutating paper-trading calls should include `x-api-key` when `AUREON_API_KEY` is configured.
+
+## Symbol Discovery
+
+- `GET /api/v1/market/search?q=toyota&venue=tse&limit=15`
+  - Resolves the bundled catalog first, then the live provider, so any listed
+    JP or US ticker is reachable. Each result reports its `source`
+    (`catalog` or `yahoo-finance`).
+- `GET /api/v1/market/catalog?venue=us`
+  - The curated universe with localized names and per-venue counts.
+
+## Prediction
+
+- `GET /api/v1/predictions/forecast?symbol=7203&asset_class=stock&exchange=TSE&timeframe=d1&horizon_steps=24&model=ensemble&language=ja`
+  - Returns candles, live quote, the projected path, the risk decision, and the
+    news signal in one response.
+  - `model` accepts any built-in key (`ensemble`, `baseline`, `momentum`,
+    `mean_reversion`, `regime_aware`) or `aureon-net` for a trained custom
+    model. When no custom model exists for the symbol and timeframe, the
+    response falls back to the ensemble and says so in `model_note`.
+  - `include_news=false` skips the news pass for a faster, price-only forecast.
+- `GET /api/v1/predictions/models?symbol=AAPL&timeframe=d1`
+  - Built-in models with bilingual descriptions, plus every trained custom
+    model with its out-of-sample skill score and directional accuracy.
+
+## News and Social
+
+- `GET /api/v1/news?symbol=AAPL&asset_class=stock&language=en&limit=8`
+- `GET /api/v1/news/briefing?symbol=7203&asset_class=stock&exchange=TSE&language=ja`
+  - Headlines, social chatter, per-asset impact, and the distilled
+    `NewsSignal` the prediction layer consumes.
+
+## Trading
+
+Demo mode fills against real market prices. Live mode is refused unless the
+deployment enables it.
+
+- `GET /api/v1/trading/mode`
+  - Reports which modes the client may actually request, and why live is
+    unavailable when it is.
+- `GET /api/v1/trading/account?refresh=true`
+- `POST /api/v1/trading/orders`
+  - body: `{ "symbol": "AAPL", "asset_class": "stock", "exchange": "NASDAQ", "side": "buy", "notional": 1000 }`
+  - Use `quantity` for unit sizing or `notional` for cash sizing. The fill is
+    priced from a freshly fetched live quote, never from a client-supplied
+    price.
+- `POST /api/v1/trading/positions/close`
+  - body: `{ "symbol": "AAPL", "asset_class": "stock", "exchange": "NASDAQ" }`
+
+## Dashboard
+
+- `GET /api/v1/dashboard/outlook`
+
+## Realtime
+
+- `WS /ws/market?symbols=AAPL:stock:NASDAQ,7203:stock:TSE,BTCUSD:crypto`
+  - Entries are `SYMBOL:asset_class[:exchange]`, up to 30 per socket.
+  - Client messages: `{"action":"subscribe","symbols":[...]}`,
+    `{"action":"unsubscribe","symbols":["AAPL"]}`, `{"action":"ping"}`.
+  - Server messages are tagged: `subscribed`, `quotes`, `pong`, `error`.
