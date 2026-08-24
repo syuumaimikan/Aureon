@@ -90,6 +90,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         live_trading_enabled: config.live_trading_enabled,
         stream_interval_seconds: config.stream_interval_seconds,
         initial_cash: DEFAULT_INITIAL_CASH,
+        model_root: config.model_root.clone(),
     });
 
     if config.auto_sync_enabled {
@@ -139,6 +140,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         trading_mode = config.trading_mode.as_str(),
         live_trading_enabled = config.live_trading_enabled,
         news_source = config.news_source,
+        model_root = config.model_root,
         market_data_provider = market_data_provider_name,
         "Aureon Intelligence Engine API running on http://{}",
         addr

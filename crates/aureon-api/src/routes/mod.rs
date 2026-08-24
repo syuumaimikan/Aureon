@@ -6,6 +6,7 @@ pub mod health;
 pub mod instruments;
 pub mod market;
 pub mod meta;
+pub mod models;
 pub mod news;
 pub mod paper_trading;
 pub mod search;
@@ -42,6 +43,7 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
         )
         // Prediction
         .route("/api/v1/predictions/forecast", get(forecast::get_forecast))
+        .route("/api/v1/predictions/models", get(models::list_models))
         .route("/api/v1/analysis/signal", post(analysis::generate_signal))
         .route("/api/v1/analysis/preview", get(analysis::preview_signal))
         .route("/api/v1/analysis/compare", get(analysis::preview_signal))

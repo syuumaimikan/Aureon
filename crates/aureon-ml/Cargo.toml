@@ -1,0 +1,30 @@
+[package]
+name = "aureon-ml"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aureon-core = { path = "../aureon-core" }
+aureon-market = { path = "../aureon-market" }
+# default-features is off deliberately: burn-dataset pulls rusqlite, whose
+# libsqlite3-sys conflicts with the one sqlx already links in aureon-api.
+# Aureon builds its own datasets, so none of that is needed.
+burn = { version = "0.21", default-features = false, features = [
+    "std",
+    "ndarray",
+    "autodiff",
+] }
+chrono.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[[bin]]
+name = "aureon-train"
+path = "src/bin/train.rs"

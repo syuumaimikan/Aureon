@@ -27,6 +27,8 @@ pub struct ServerConfig {
     pub news_source: String,
     /// Seconds between quote pushes on the realtime websocket.
     pub stream_interval_seconds: u64,
+    /// Where `aureon-train` writes models and the API reads them.
+    pub model_root: String,
 }
 
 impl ServerConfig {
@@ -113,6 +115,7 @@ impl ServerConfig {
             .unwrap_or_else(|_| "live".to_string())
             .trim()
             .to_ascii_lowercase();
+        let model_root = env::var("AUREON_MODEL_ROOT").unwrap_or_else(|_| "ai/models".to_string());
         let stream_interval_seconds = env::var("STREAM_INTERVAL_SECONDS")
             .ok()
             .and_then(|value| value.parse::<u64>().ok())
@@ -138,6 +141,7 @@ impl ServerConfig {
             live_trading_enabled,
             news_source,
             stream_interval_seconds,
+            model_root,
         }
     }
 }

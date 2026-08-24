@@ -109,6 +109,62 @@ impl PortfolioEngine {
         }
     }
 
+    /// Build a decision around a prediction that was produced elsewhere.
+    ///
+    /// Aureon's custom trained networks live outside this crate, but they must
+    /// still pass the same risk gate and sizing rules as the built-in models —
+    /// a model the user trained themselves gets no special exemption from the
+    /// risk engine.
+    pub fn decide_with_prediction(
+        prediction: AiPrediction,
+        candles: &[Candle],
+        comparison: PredictionComparison,
+    ) -> EnsembleDecision {
+        let regime = RegimeDetector::detect(candles);
+        let risk = RiskEngine::evaluate(candles, &prediction);
+
+        let allocation = if !risk.allow_trade {
+            AllocationPlan {
+                target_cash_fraction: 1.0,
+                target_position_fraction: 0.0,
+                suggested_action: if matches!(
+                    prediction.signal,
+                    SignalDirection::Sell | SignalDirection::StrongSell
+                ) {
+                    SuggestedAction::Exit
+                } else {
+                    SuggestedAction::NoTrade
+                },
+                rationale: risk.reason.clone(),
+            }
+        } else {
+            AllocationPlan {
+                target_cash_fraction: 1.0 - risk.max_position_fraction,
+                target_position_fraction: risk.max_position_fraction,
+                suggested_action: SuggestedAction::EnterLong,
+                rationale: format!(
+                    "{} regime with confidence {:.2} and expected return {}",
+                    regime_name(regime.label),
+                    prediction.confidence_score,
+                    prediction.expected_return
+                ),
+            }
+        };
+
+        let explanation = explain(&regime, &prediction, &risk, &allocation, &comparison);
+
+        EnsembleDecision {
+            decision: SignalDecision {
+                regime,
+                prediction,
+                risk,
+                allocation,
+                explanation,
+            },
+            comparison,
+        }
+    }
+
     pub fn analyze(
         instrument: aureon_core::InstrumentId,
         candles: Vec<Candle>,

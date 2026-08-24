@@ -13,6 +13,7 @@ members = [
     "crates/aureon-backtest",
     "crates/aureon-paper-trading",
     "crates/aureon-broker",
+    "crates/aureon-ml",
 ]
 
 [workspace.package]

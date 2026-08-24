@@ -1,5 +1,6 @@
 use aureon_core::{AppEnvironment, Candle, Quote, TradingMode};
 use aureon_market::{MarketDataService, SymbolSearchProvider};
+use aureon_ml::CustomModelRegistry;
 use aureon_news::LiveFeedClient;
 use aureon_paper_trading::PaperAccount;
 use chrono::{DateTime, Utc};
@@ -40,6 +41,8 @@ pub struct AppState {
     /// runs fully offline.
     pub symbol_search: Option<Arc<dyn SymbolSearchProvider>>,
     pub news_client: LiveFeedClient,
+    /// Models the user trained themselves, loaded lazily from disk.
+    pub custom_models: CustomModelRegistry,
     /// False when `NEWS_SOURCE=mock`; the API then serves the bundled sample.
     pub news_live: bool,
     pub database_pool: Option<PgPool>,
@@ -73,6 +76,8 @@ pub struct AppStateConfig {
     pub live_trading_enabled: bool,
     pub stream_interval_seconds: u64,
     pub initial_cash: f64,
+    /// Directory trained models are read from.
+    pub model_root: String,
 }
 
 impl AppState {
@@ -85,6 +90,7 @@ impl AppState {
             market_data: config.market_data,
             symbol_search: config.symbol_search,
             news_client: LiveFeedClient::new(),
+            custom_models: CustomModelRegistry::new(config.model_root),
             news_live: config.news_live,
             database_pool: config.database_pool,
             api_key: config.api_key,

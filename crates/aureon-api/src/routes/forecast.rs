@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use aureon_core::{AssetClass, Candle, InstrumentId, Quote, Timeframe};
 use aureon_market::find_symbol;
+use aureon_ml::CUSTOM_MODEL_KEY;
 use aureon_news::NewsSignal;
 use aureon_portfolio::PortfolioEngine;
 use aureon_prediction::{
@@ -56,7 +57,11 @@ pub struct ForecastResponse {
     pub display_name_ja: String,
     pub timeframe: String,
     pub source: String,
+    /// Model actually used, which may differ from the one requested when a
+    /// custom model was not available.
     pub model: String,
+    /// Set when the requested model could not be used, explaining why.
+    pub model_note: Option<String>,
     pub candles: Vec<Candle>,
     pub quote: Option<Quote>,
     pub forecast: ChartForecast,
@@ -79,12 +84,18 @@ pub async fn get_forecast(
         .timeframe
         .parse::<Timeframe>()
         .map_err(|_| ApiError::BadRequest("timeframe is invalid".to_string()))?;
-    let model_key = query
-        .model
-        .as_deref()
-        .unwrap_or("ensemble")
-        .parse::<PredictionModelKey>()
-        .map_err(|_| ApiError::BadRequest("model is invalid".to_string()))?;
+    let requested_model = query.model.as_deref().unwrap_or("ensemble").trim().to_string();
+    let wants_custom_model = requested_model.eq_ignore_ascii_case(CUSTOM_MODEL_KEY)
+        || requested_model.eq_ignore_ascii_case("custom");
+    // The custom network is selected by name, not by the built-in enum, so
+    // only parse the enum when a built-in model was actually asked for.
+    let model_key = if wants_custom_model {
+        PredictionModelKey::Ensemble
+    } else {
+        requested_model
+            .parse::<PredictionModelKey>()
+            .map_err(|_| ApiError::BadRequest(format!("unknown model: {requested_model}")))?
+    };
 
     let instrument = build_instrument(&query.symbol, asset_class, query.exchange.as_deref())?;
     let limit = query.limit.unwrap_or(200).clamp(20, 500);
@@ -107,12 +118,47 @@ pub async fn get_forecast(
     let bar_minutes = (timeframe.bar_duration().num_seconds() / 60).max(1) as u32;
     let horizon_minutes = bar_minutes * horizon_steps;
 
-    let ensemble = PortfolioEngine::analyze_with_model(
+    let mut ensemble = PortfolioEngine::analyze_with_model(
         instrument.clone(),
         candles.clone(),
         horizon_minutes,
         model_key,
     );
+
+    // When the custom network is selected, its prediction replaces the
+    // built-in one but still passes through the same risk gate. The built-in
+    // comparison is kept so the UI can show what the heuristics thought.
+    let mut active_model = model_key.to_string();
+    let mut custom_model_note = None;
+    if wants_custom_model {
+        match state.custom_models.predict(
+            &instrument,
+            &timeframe.to_string(),
+            &candles,
+            bar_minutes,
+        ) {
+            Ok(prediction) => {
+                active_model = prediction.model_version.clone();
+                ensemble = PortfolioEngine::decide_with_prediction(
+                    prediction,
+                    &candles,
+                    ensemble.comparison.clone(),
+                );
+            }
+            Err(error) => {
+                // Falling back silently would let the UI claim it is showing a
+                // trained model when it is not.
+                custom_model_note = Some(format!(
+                    "No trained model for {} {}: {}. Showing the built-in ensemble instead.                      Train one with: cargo run -p aureon-ml --bin aureon-train -- --symbol {} --timeframe {}",
+                    instrument.symbol,
+                    timeframe,
+                    error,
+                    instrument.symbol,
+                    timeframe
+                ));
+            }
+        }
+    }
 
     // News runs after the price models so its effect is a visible delta rather
     // than a hidden input.
@@ -164,7 +210,8 @@ pub async fn get_forecast(
         display_name_ja,
         timeframe: timeframe.to_string(),
         source,
-        model: model_key.to_string(),
+        model: active_model,
+        model_note: custom_model_note,
         candles,
         quote,
         forecast,
