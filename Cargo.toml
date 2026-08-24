@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/aureon-core",
+    "crates/aureon-account",
     "crates/aureon-api",
     "crates/aureon-market",
     "crates/aureon-data",

@@ -1,0 +1,17 @@
+[package]
+name = "aureon-account"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aureon-core = { path = "../aureon-core" }
+argon2 = "0.5"
+chrono.workspace = true
+rand = "0.8"
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+subtle = "2"
+thiserror.workspace = true
+uuid.workspace = true
