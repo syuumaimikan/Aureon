@@ -67,6 +67,33 @@ impl<B: Backend> TrainedModel<B> {
         Ok(Self { network, manifest })
     }
 
+    /// Predict a log return from an already-scaled feature vector.
+    ///
+    /// Exposed so evaluation can score one bar at a time through exactly the
+    /// path the API uses, rather than through a batched shortcut the deployed
+    /// code never takes.
+    pub fn predict_scaled_features(
+        &self,
+        scaled: &[f64],
+        device: &B::Device,
+    ) -> Result<f64> {
+        if scaled.len() != self.manifest.input_dim {
+            return Err(MlError::Tensor(format!(
+                "expected {} features, got {}",
+                self.manifest.input_dim,
+                scaled.len()
+            )));
+        }
+
+        let values: Vec<f32> = scaled.iter().map(|value| *value as f32).collect();
+        let input =
+            Tensor::<B, 2>::from_data(TensorData::new(values, [1, scaled.len()]), device);
+        let output = self.network.forward(input);
+        let scaled_mean = read_scalar(output.mean)?;
+
+        Ok(self.manifest.scaler.inverse_transform_target(scaled_mean))
+    }
+
     /// Predict the next `horizon` bars from a candle series.
     ///
     /// The horizon is fixed at training time, so the manifest's horizon wins

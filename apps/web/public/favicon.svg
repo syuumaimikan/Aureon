@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Aureon">
+  <title>Aureon</title>
+  <!--
+    The mark is the product in miniature: a solid gold path is the price that
+    already traded, the dot is now, and the translucent wedge opening to the
+    right is the AI's forecast widening with uncertainty.
+  -->
+  <defs>
+    <linearGradient id="aureon-gold" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#c88a06" />
+      <stop offset="55%" stop-color="#f0b90b" />
+      <stop offset="100%" stop-color="#ffd75e" />
+    </linearGradient>
+  </defs>
+
+  <rect width="64" height="64" rx="14" fill="#0b1017" />
+
+  <!-- Forecast cone: drawn first so the price path sits on top of it. -->
+  <path d="M45 20 L57 7 L57 35 Z" fill="url(#aureon-gold)" opacity="0.26" />
+  <path d="M45 20 L57 21" stroke="url(#aureon-gold)" stroke-width="2"
+        stroke-linecap="round" stroke-dasharray="3 4" opacity="0.85" />
+
+  <!-- Realised price path. -->
+  <path d="M12 45 L25 31 L33 38 L45 20" fill="none" stroke="url(#aureon-gold)"
+        stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Now. -->
+  <circle cx="45" cy="20" r="4.2" fill="#0b1017" />
+  <circle cx="45" cy="20" r="3" fill="url(#aureon-gold)" />
+</svg>

@@ -98,9 +98,14 @@ body {
   letter-spacing: 0.04em;
 }
 
-.workspace__logo {
-  color: var(--ai);
-  font-size: 18px;
+.workspace__brand-name {
+  font-size: 15px;
+}
+
+.logo__wordmark {
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  font-size: 15px;
 }
 
 .workspace__price {
@@ -860,7 +865,7 @@ body {
     padding: 8px 10px;
   }
 
-  .workspace__brand span:last-child {
+  .workspace__brand-name {
     display: none;
   }
 

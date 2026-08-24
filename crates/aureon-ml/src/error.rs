@@ -19,6 +19,9 @@ pub enum MlError {
 
     #[error("trained model is incompatible: {0}")]
     IncompatibleModel(String),
+
+    #[error("invalid training recipe: {0}")]
+    InvalidRecipe(String),
 }
 
 pub type Result<T> = std::result::Result<T, MlError>;

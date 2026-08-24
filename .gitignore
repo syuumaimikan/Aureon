@@ -7,6 +7,10 @@ dist
 .DS_Store
 *.log
 
-# Trained model weights: large binaries, reproducible with aureon-train.
+# Generated AI artefacts. The recipes that produce them are tracked; the
+# outputs are large, machine-specific, and reproducible.
 ai/models/*/
-!ai/models/.gitkeep
+ai/datasets/*.csv
+ai/datasets/*.meta.json
+ai/training/reports/*.json
+ai/inference/reports/*.json

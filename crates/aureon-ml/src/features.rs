@@ -29,6 +29,34 @@ pub const FEATURE_DIM: usize = RETURN_WINDOW + ENGINEERED_FEATURES;
 /// bar to form the first return.
 pub const MIN_HISTORY: usize = RETURN_WINDOW + 21;
 
+/// Human-readable name for every column of a feature vector, in order.
+///
+/// Exported alongside a dataset so a CSV is self-describing, and used by the
+/// evaluation report to name the inputs a model was fitted on.
+pub fn feature_names() -> Vec<String> {
+    // `log_return_t-0` is the bar the sample ends on; `t-23` is the oldest in
+    // the window.
+    let mut names: Vec<String> = (0..RETURN_WINDOW)
+        .map(|offset| format!("log_return_t-{}", RETURN_WINDOW - offset - 1))
+        .collect();
+
+    names.extend(
+        [
+            "return_volatility",
+            "rsi_14_centered",
+            "sma_20_distance",
+            "sma_5_distance",
+            "volume_ratio_5_20",
+            "range_position_14",
+        ]
+        .iter()
+        .map(|name| name.to_string()),
+    );
+
+    debug_assert_eq!(names.len(), FEATURE_DIM);
+    names
+}
+
 /// One supervised example.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Sample {
@@ -433,5 +461,22 @@ mod tests {
         let inference = latest_feature_vector(truncated).expect("should build");
 
         assert_eq!(inference, last_trainable.features);
+    }
+
+    #[test]
+    fn feature_names_match_the_vector_width() {
+        assert_eq!(feature_names().len(), FEATURE_DIM);
+    }
+
+    #[test]
+    fn feature_names_are_unique() {
+        let names = feature_names();
+        let unique: std::collections::HashSet<_> = names.iter().collect();
+        assert_eq!(unique.len(), names.len(), "duplicate feature name");
+    }
+
+    #[test]
+    fn the_last_return_column_is_the_most_recent_bar() {
+        assert_eq!(feature_names()[RETURN_WINDOW - 1], "log_return_t-0");
     }
 }

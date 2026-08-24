@@ -1,0 +1,78 @@
+{
+  "name": "jp-large-cap-daily",
+  "description": "TSE large caps on daily bars, predicting one trading week ahead. A spread of sectors so a batch result is not one industry's story.",
+  "timeframe": "d1",
+  "bars": 700,
+  "horizon": 5,
+  "validation_fraction": 0.2,
+  "training": {
+    "epochs": 200,
+    "batch_size": 64,
+    "learning_rate": 0.001,
+    "patience": 20,
+    "hidden_dim": 96,
+    "dropout": 0.15
+  },
+  "instruments": [
+    {
+      "symbol": "7203",
+      "asset_class": "stock",
+      "exchange": "TSE"
+    },
+    {
+      "symbol": "6758",
+      "asset_class": "stock",
+      "exchange": "TSE"
+    },
+    {
+      "symbol": "9984",
+      "asset_class": "stock",
+      "exchange": "TSE"
+    },
+    {
+      "symbol": "6861",
+      "asset_class": "stock",
+      "exchange": "TSE"
+    },
+    {
+      "symbol": "8306",
+      "asset_class": "stock",
+      "exchange": "TSE"
+    },
+    {
+      "symbol": "9432",
+      "asset_class": "stock",
+      "exchange": "TSE"
+    },
+    {
+      "symbol": "8035",
+      "asset_class": "stock",
+      "exchange": "TSE"
+    },
+    {
+      "symbol": "6501",
+      "asset_class": "stock",
+      "exchange": "TSE"
+    },
+    {
+      "symbol": "7974",
+      "asset_class": "stock",
+      "exchange": "TSE"
+    },
+    {
+      "symbol": "4063",
+      "asset_class": "stock",
+      "exchange": "TSE"
+    },
+    {
+      "symbol": "9983",
+      "asset_class": "stock",
+      "exchange": "TSE"
+    },
+    {
+      "symbol": "8058",
+      "asset_class": "stock",
+      "exchange": "TSE"
+    }
+  ]
+}

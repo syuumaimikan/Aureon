@@ -1,0 +1,78 @@
+{
+  "name": "us-mega-cap-daily",
+  "description": "US mega caps on daily bars, predicting one trading week ahead. The most liquid names, where a price-only model has the least excuse for finding an edge.",
+  "timeframe": "d1",
+  "bars": 700,
+  "horizon": 5,
+  "validation_fraction": 0.2,
+  "training": {
+    "epochs": 200,
+    "batch_size": 64,
+    "learning_rate": 0.001,
+    "patience": 20,
+    "hidden_dim": 96,
+    "dropout": 0.15
+  },
+  "instruments": [
+    {
+      "symbol": "AAPL",
+      "asset_class": "stock",
+      "exchange": "NASDAQ"
+    },
+    {
+      "symbol": "MSFT",
+      "asset_class": "stock",
+      "exchange": "NASDAQ"
+    },
+    {
+      "symbol": "NVDA",
+      "asset_class": "stock",
+      "exchange": "NASDAQ"
+    },
+    {
+      "symbol": "GOOGL",
+      "asset_class": "stock",
+      "exchange": "NASDAQ"
+    },
+    {
+      "symbol": "AMZN",
+      "asset_class": "stock",
+      "exchange": "NASDAQ"
+    },
+    {
+      "symbol": "META",
+      "asset_class": "stock",
+      "exchange": "NASDAQ"
+    },
+    {
+      "symbol": "TSLA",
+      "asset_class": "stock",
+      "exchange": "NASDAQ"
+    },
+    {
+      "symbol": "AVGO",
+      "asset_class": "stock",
+      "exchange": "NASDAQ"
+    },
+    {
+      "symbol": "JPM",
+      "asset_class": "stock",
+      "exchange": "NYSE"
+    },
+    {
+      "symbol": "V",
+      "asset_class": "stock",
+      "exchange": "NYSE"
+    },
+    {
+      "symbol": "XOM",
+      "asset_class": "stock",
+      "exchange": "NYSE"
+    },
+    {
+      "symbol": "LLY",
+      "asset_class": "stock",
+      "exchange": "NYSE"
+    }
+  ]
+}

@@ -28,3 +28,11 @@ uuid.workspace = true
 [[bin]]
 name = "aureon-train"
 path = "src/bin/train.rs"
+
+[[bin]]
+name = "aureon-dataset"
+path = "src/bin/dataset.rs"
+
+[[bin]]
+name = "aureon-evaluate"
+path = "src/bin/evaluate.rs"

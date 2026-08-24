@@ -25,7 +25,7 @@ use crate::{
     model::{ForecastNet, ForecastNetConfig},
 };
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TrainingConfig {
     pub epochs: usize,
     pub batch_size: usize,

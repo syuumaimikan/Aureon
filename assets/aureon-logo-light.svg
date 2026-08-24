@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 64" width="280" height="64" role="img" aria-label="Aureon">
+  <title>Aureon</title>
+  <!-- Variant for light backgrounds: GitHub renders README images on white. -->
+  <defs>
+    <linearGradient id="aureon-logo-light-gold" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#b87d05" />
+      <stop offset="55%" stop-color="#e0a908" />
+      <stop offset="100%" stop-color="#f0b90b" />
+    </linearGradient>
+  </defs>
+
+  <rect width="64" height="64" rx="14" fill="#0b1017" />
+  <path d="M45 20 L57 7 L57 35 Z" fill="#f0b90b" opacity="0.26" />
+  <path d="M45 20 L57 21" stroke="#f0b90b" stroke-width="2"
+        stroke-linecap="round" stroke-dasharray="3 4" opacity="0.85" />
+  <path d="M12 45 L25 31 L33 38 L45 20" fill="none" stroke="#f0b90b"
+        stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="45" cy="20" r="4.2" fill="#0b1017" />
+  <circle cx="45" cy="20" r="3" fill="#f0b90b" />
+
+  <text x="80" y="34" font-family="Inter, 'Segoe UI', system-ui, sans-serif"
+        font-size="26" font-weight="700" letter-spacing="4.5" fill="#0b1017">AUREON</text>
+  <text x="82" y="49" font-family="Inter, 'Segoe UI', system-ui, sans-serif"
+        font-size="9.5" font-weight="500" letter-spacing="2.6" fill="#5b6b7f">FINANCIAL INTELLIGENCE</text>
+</svg>

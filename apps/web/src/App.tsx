@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 
 import { TradingChart } from "./components/chart/TradingChart";
+import { Logo } from "./components/Logo";
 import { AiInsightPanel } from "./components/workspace/AiInsightPanel";
 import { BacktestPanel } from "./components/workspace/BacktestPanel";
 import { ModelPicker } from "./components/workspace/ModelPicker";
@@ -234,8 +235,8 @@ export const App: React.FC = () => {
     <div className="workspace">
       <header className="workspace__topbar">
         <div className="workspace__brand">
-          <span className="workspace__logo">◈</span>
-          <span>{t.brand}</span>
+          <Logo size={26} />
+          <span className="workspace__brand-name">{t.brand}</span>
         </div>
 
         <SymbolSearch
