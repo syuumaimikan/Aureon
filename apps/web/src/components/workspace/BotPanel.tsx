@@ -3,9 +3,11 @@ import React, { useEffect, useState } from "react";
 import {
   StrategyEvaluation,
   StrategySummary,
+  deleteStrategy,
   evaluateStrategy,
   listStrategies,
 } from "../../services/account";
+import type { Strategy } from "../../services/strategy";
 
 interface BotPanelProps {
   /** Saved bots belong to an account; without one only presets are listed. */
@@ -33,7 +35,12 @@ interface BotPanelProps {
     disabled: string;
     signInForSaved: string;
     fromPlugin: string;
+    create: string;
+    edit: string;
+    delete: string;
   };
+  /** Opens the builder — with a bot to edit, or blank for a new one. */
+  onEdit?: (strategy: Strategy | null) => void;
 }
 
 /**
@@ -47,11 +54,13 @@ export const BotPanel: React.FC<BotPanelProps> = ({
   signedIn,
   reloadKey,
   labels,
+  onEdit,
 }) => {
   const [saved, setSaved] = useState<StrategySummary[]>([]);
   const [presets, setPresets] = useState<StrategySummary[]>([]);
   const [evaluation, setEvaluation] = useState<StrategyEvaluation | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     listStrategies()
@@ -63,7 +72,7 @@ export const BotPanel: React.FC<BotPanelProps> = ({
         setSaved([]);
         setPresets([]);
       });
-  }, [signedIn, reloadKey]);
+  }, [signedIn, reloadKey, revision]);
 
   const run = async (strategy: StrategySummary) => {
     setBusyId(strategy.id);
@@ -77,7 +86,7 @@ export const BotPanel: React.FC<BotPanelProps> = ({
     }
   };
 
-  const card = (strategy: StrategySummary) => (
+  const card = (strategy: StrategySummary, owned = false) => (
     <div key={strategy.id} className="bot-card">
       <div className="bot-card__head">
         <strong>{strategy.name}</strong>
@@ -120,14 +129,37 @@ export const BotPanel: React.FC<BotPanelProps> = ({
         </span>
       </div>
 
-      <button
-        type="button"
-        className="chip"
-        onClick={() => run(strategy)}
-        disabled={busyId !== null}
-      >
-        {busyId === strategy.id ? labels.running : labels.dryRun}
-      </button>
+      <div className="bot-card__meta">
+        <button
+          type="button"
+          className="chip"
+          onClick={() => run(strategy)}
+          disabled={busyId !== null}
+        >
+          {busyId === strategy.id ? labels.running : labels.dryRun}
+        </button>
+        {onEdit && signedIn && (
+          <button
+            type="button"
+            className="chip"
+            onClick={() => onEdit(strategy)}
+          >
+            {labels.edit}
+          </button>
+        )}
+        {owned && (
+          <button
+            type="button"
+            className="chip"
+            onClick={async () => {
+              await deleteStrategy(strategy.id);
+              setRevision((value) => value + 1);
+            }}
+          >
+            {labels.delete}
+          </button>
+        )}
+      </div>
     </div>
   );
 
@@ -135,6 +167,15 @@ export const BotPanel: React.FC<BotPanelProps> = ({
     <section className="panel bot-panel">
       <header className="panel__header">
         <h3>{labels.title}</h3>
+        {onEdit && (
+          <button
+            type="button"
+            className="chip chip--active"
+            onClick={() => onEdit(null)}
+          >
+            + {labels.create}
+          </button>
+        )}
       </header>
       <p className="muted small">{labels.dryRunHint}</p>
 
@@ -144,11 +185,11 @@ export const BotPanel: React.FC<BotPanelProps> = ({
           {signedIn ? labels.noSaved : labels.signInForSaved}
         </p>
       ) : (
-        saved.map(card)
+        saved.map((strategy) => card(strategy, true))
       )}
 
       <h4>{labels.presets}</h4>
-      {presets.map(card)}
+      {presets.map((strategy) => card(strategy))}
 
       {evaluation && (
         <div

@@ -9,6 +9,7 @@
  */
 
 import { apiBaseUrl } from "./endpoint";
+import type { Strategy } from "./strategy";
 
 const TOKEN_KEY = "aureon.session-token";
 
@@ -344,20 +345,16 @@ export function markAllAlertsRead(): Promise<{ ok: boolean }> {
 
 // -------------------------------------------------------- bots and goals
 
-export interface StrategySummary {
-  id: string;
-  name: string;
-  description: string;
-  enabled: boolean;
-  timeframe: string;
-  instruments: InstrumentRef[];
-  rules: Array<{ name: string; enabled: boolean }>;
-  guards: {
-    max_position_fraction: number;
-    stop_loss_pct?: number | null;
-    respect_risk_engine: boolean;
-  };
-}
+/**
+ * A strategy as the API returns it.
+ *
+ * This is the whole document, not a summary: `/strategies` returns the same
+ * structure the engine runs and a plugin file carries. Declaring a narrower
+ * shape here would be a real hazard rather than a cosmetic one — the builder
+ * reads a bot from this list and writes it back, so any field missing from
+ * the type would be silently dropped on save.
+ */
+export type StrategySummary = Strategy;
 
 export function listStrategies(): Promise<{
   saved: StrategySummary[];
@@ -367,6 +364,33 @@ export function listStrategies(): Promise<{
   // Authenticated: saved bots belong to an account. The presets come back
   // either way, so this still works when nobody is signed in.
   return request("/api/v1/strategies");
+}
+
+/**
+ * Check a draft without saving it.
+ *
+ * The server's validation, not a copy of its rules re-implemented in the
+ * browser: a second implementation would eventually disagree with the one that
+ * decides what is actually accepted.
+ */
+export function validateStrategy(strategy: unknown): Promise<{
+  valid: boolean;
+  issues: Array<{ field: string; message: string }>;
+  required_history: number;
+}> {
+  return request(
+    "/api/v1/strategies/validate",
+    { method: "POST", body: JSON.stringify(strategy) },
+    false,
+  );
+}
+
+/** Dry-run a draft against live data. Places no orders. */
+export function evaluateDraft(strategy: unknown): Promise<StrategyEvaluation> {
+  return request("/api/v1/strategies/evaluate", {
+    method: "POST",
+    body: JSON.stringify(strategy),
+  });
 }
 
 export function saveStrategy(strategy: unknown): Promise<StrategySummary> {

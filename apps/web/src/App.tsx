@@ -7,6 +7,8 @@ import { AiInsightPanel } from "./components/workspace/AiInsightPanel";
 import { AlertsPanel } from "./components/workspace/AlertsPanel";
 import { BacktestPanel } from "./components/workspace/BacktestPanel";
 import { BotPanel } from "./components/workspace/BotPanel";
+import { BotBuilder } from "./components/workspace/BotBuilder";
+import type { Strategy as StrategyDocument } from "./services/strategy";
 import { PluginPanel } from "./components/workspace/PluginPanel";
 import { GoalPanel } from "./components/workspace/GoalPanel";
 import { ModelPicker } from "./components/workspace/ModelPicker";
@@ -139,6 +141,11 @@ export const App: React.FC = () => {
   // Bumped when a plugin is installed or removed, so the bot list
   // below it reloads instead of showing a stale set.
   const [pluginRevision, setPluginRevision] = useState(0);
+  // `null` inside the tuple means "a new bot"; the outer null means the
+  // builder is closed, so the two states stay distinguishable.
+  const [builder, setBuilder] = useState<{ strategy: StrategyDocument | null } | null>(
+    null,
+  );
   const t = getDictionary(language);
   const locale = language === "ja" ? "ja-JP" : "en-US";
 
@@ -636,10 +643,26 @@ export const App: React.FC = () => {
           </div>
 
           <div {...showPanel("bots")}>
+            {builder && (
+              <BotBuilder
+                signedIn={user.account !== null}
+                initialSymbol={{
+                  symbol: instrument.symbol,
+                  asset_class: instrument.assetClass,
+                  exchange: instrument.exchange ?? null,
+                }}
+                editing={builder.strategy}
+                labels={t.builder}
+                conditionLabels={t.conditions}
+                onSaved={() => setPluginRevision((value) => value + 1)}
+                onClose={() => setBuilder(null)}
+              />
+            )}
             <BotPanel
               labels={t.bots}
               signedIn={user.account !== null}
               reloadKey={pluginRevision}
+              onEdit={(strategy) => setBuilder({ strategy })}
             />
             <PluginPanel
               signedIn={user.account !== null}
