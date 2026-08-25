@@ -16,7 +16,7 @@ use chrono::{DateTime, Utc};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
-use crate::{EventKind, NewsItem, SentimentLabel};
+use crate::{region::Region, EventKind, NewsItem, SentimentLabel};
 
 const USER_AGENT: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Aureon/0.1 (news-reader)";
@@ -130,6 +130,29 @@ impl LiveFeedClient {
             Ok(body) => parse_rss(&body, "google-news", aureon_symbol, limit),
             Err(error) => {
                 tracing::debug!(error = %error, query, "google news fetch failed");
+                Vec::new()
+            }
+        }
+    }
+
+    /// Market-wide business headlines for one region.
+    ///
+    /// The locale is the point: Google News serves genuinely different stories
+    /// per edition, and requesting Japanese market news in `en-US` returns a
+    /// thin, delayed subset of what exists in Japanese.
+    ///
+    /// Items come back with no `related_symbols`, because a general wire story
+    /// is not about a ticker until something matches it to one. Claiming
+    /// otherwise would put unrelated headlines under a symbol's tab.
+    pub async fn regional_headlines(&self, region: Region, limit: usize) -> Vec<NewsItem> {
+        let (hl, gl, ceid) = region.locale();
+        let encoded = urlencode(region.market_query());
+        let url = format!("{GOOGLE_NEWS_RSS}?q={encoded}&hl={hl}&gl={gl}&ceid={ceid}");
+
+        match self.fetch_text(&url).await {
+            Ok(body) => parse_rss(&body, "google-news", "", limit),
+            Err(error) => {
+                tracing::debug!(error = %error, region = region.as_str(), "regional news fetch failed");
                 Vec::new()
             }
         }

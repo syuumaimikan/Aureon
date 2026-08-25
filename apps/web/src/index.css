@@ -1377,3 +1377,72 @@ body {
 .bot-builder input[type="number"] {
   width: 90px;
 }
+
+/* ----------------------------------------------------------- news wire */
+
+.filter-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+
+.news-search {
+  width: 100%;
+  margin: 6px 0 10px;
+}
+
+.wire-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 460px;
+  overflow-y: auto;
+}
+
+.wire-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.wire-item__meta {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.wire-item__headline {
+  font-size: 0.84rem;
+  line-height: 1.35;
+  color: var(--text);
+  text-decoration: none;
+}
+
+a.wire-item__headline:hover {
+  text-decoration: underline;
+}
+
+/* Sentiment as a colour, not a word: the label is already in the filter bar,
+   and repeating it on every row would crowd out the headline. */
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--text-muted);
+}
+
+.dot--positive {
+  background: var(--up);
+}
+
+.dot--negative {
+  background: var(--down);
+}

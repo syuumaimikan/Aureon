@@ -550,5 +550,31 @@
     "volatile": "volatile",
     "calm": "calm",
     "crisis": "crisis"
+  },
+  "wire": {
+    "title": "Market wire",
+    "offline": "offline feed",
+    "loading": "Loading…",
+    "empty": "Nothing on the wire right now.",
+    "allFiltered": "Everything was filtered out",
+    "hiddenByFilter": "Hidden by your filters",
+    "favoritesOnly": "Favourites",
+    "searchPlaceholder": "Search headlines…",
+    "region_global": "Global",
+    "region_us": "US",
+    "region_jp": "Japan",
+    "region_eu": "Europe",
+    "region_uk": "UK",
+    "region_cn": "China",
+    "region_kr": "Korea",
+    "event_earnings": "Earnings",
+    "event_macro": "Macro",
+    "event_regulation": "Regulation",
+    "event_geopolitics": "Geopolitics",
+    "event_product": "Product",
+    "event_flow": "Flows",
+    "sentiment_positive": "Positive",
+    "sentiment_neutral": "Neutral",
+    "sentiment_negative": "Negative"
   }
 }

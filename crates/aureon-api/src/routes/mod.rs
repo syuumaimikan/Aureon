@@ -62,6 +62,7 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
         // News and social
         .route("/api/v1/news", get(news::get_news))
         .route("/api/v1/news/briefing", get(news::get_briefing))
+        .route("/api/v1/news/wire", get(news::get_wire))
         // Dashboard
         .route("/api/v1/dashboard/outlook", get(dashboard::get_outlook))
         // Backtesting

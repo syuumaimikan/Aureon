@@ -7,11 +7,15 @@
 //! never the sole basis for a trading decision.
 
 pub mod feed;
+pub mod filter;
+pub mod region;
 
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
 pub use feed::{build_pulse, parse_rss, LiveFeedClient, SocialPost, SocialPulse};
+pub use filter::{deduplicate, NewsFilter};
+pub use region::{region_for_exchange, Region, ALL_REGIONS};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -101,6 +105,13 @@ pub struct SymbolNewsBriefing {
     pub social: SocialPulse,
     pub impact: AssetNewsImpact,
     pub signal: NewsSignal,
+}
+
+/// Headlines from one region, before they are merged into a single stream.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RegionalNews {
+    pub region: Region,
+    pub items: Vec<NewsItem>,
 }
 
 pub trait NewsProvider: Send + Sync {
@@ -387,6 +398,71 @@ impl NewsIntelligence {
         }
     }
 
+    /// The market wire: business headlines across several regions at once.
+    ///
+    /// Regions are fetched in parallel and tagged with where they came from,
+    /// so a reader can tell a Tokyo story from a Wall Street one without
+    /// recognising the outlet. A region whose feed fails contributes nothing
+    /// rather than failing the whole request — a wire that shows six regions
+    /// when seven were asked for is more useful than an error.
+    pub async fn market_wire(
+        client: &LiveFeedClient,
+        regions: &[Region],
+        per_region: usize,
+    ) -> Vec<RegionalNews> {
+        let per_region = per_region.clamp(1, 50);
+
+        // Spawned rather than joined with a combinator, so this needs no
+        // futures crate. The client clones cheaply — it shares one connection
+        // pool — which is what makes a task per region reasonable here.
+        let handles: Vec<_> = regions
+            .iter()
+            .map(|region| {
+                let client = client.clone();
+                let region = *region;
+                tokio::spawn(async move {
+                    let items = client.regional_headlines(region, per_region).await;
+                    RegionalNews {
+                        region,
+                        items: items.into_iter().map(Self::enrich).collect(),
+                    }
+                })
+            })
+            .collect();
+
+        let mut wire = Vec::with_capacity(handles.len());
+        for handle in handles {
+            // A panicked fetch drops that region rather than the request. The
+            // caller asked for a wire; six regions beats an error.
+            match handle.await {
+                Ok(group) => wire.push(group),
+                Err(error) => tracing::warn!(error = %error, "a regional news fetch panicked"),
+            }
+        }
+        wire
+    }
+
+    /// Flatten a multi-region wire into one newest-first stream.
+    ///
+    /// The region is carried on each item as a source suffix so it survives
+    /// the merge; without it the origin would be lost the moment the lists
+    /// were interleaved.
+    pub fn merge_wire(regional: Vec<RegionalNews>) -> Vec<NewsItem> {
+        let mut items: Vec<NewsItem> = regional
+            .into_iter()
+            .flat_map(|group| {
+                let region = group.region;
+                group.items.into_iter().map(move |mut item| {
+                    item.source = format!("{}·{}", item.source, region.as_str());
+                    item
+                })
+            })
+            .collect();
+
+        items.sort_by_key(|item| std::cmp::Reverse(item.published_at));
+        crate::filter::deduplicate(items)
+    }
+
     /// Offline equivalent of [`Self::live_briefing`], used when the deployment
     /// has no outbound network or the caller explicitly asks for mock data.
     pub fn offline_briefing(symbol: &str, limit: usize) -> SymbolNewsBriefing {
@@ -508,6 +584,93 @@ fn sample_feed() -> Vec<NewsItem> {
             vec!["BTCUSD", "ETHUSD"],
         ),
     ]
+}
+
+#[cfg(test)]
+mod wire_tests {
+    use super::*;
+
+    fn item(headline: &str, minutes_ago: i64) -> NewsItem {
+        NewsItem {
+            id: headline.to_string(),
+            published_at: Utc::now() - chrono::Duration::minutes(minutes_ago),
+            source: "google-news".to_string(),
+            headline: headline.to_string(),
+            url: None,
+            related_symbols: Vec::new(),
+            sentiment: SentimentLabel::Neutral,
+            sentiment_score: 0.0,
+            event: EventKind::Unknown,
+            impact_score: 0.4,
+            summary: String::new(),
+        }
+    }
+
+    #[test]
+    fn merging_orders_every_region_together_by_time() {
+        let merged = NewsIntelligence::merge_wire(vec![
+            RegionalNews {
+                region: Region::UnitedStates,
+                items: vec![item("older US story", 60)],
+            },
+            RegionalNews {
+                region: Region::Japan,
+                items: vec![item("newer JP story", 5)],
+            },
+        ]);
+
+        assert_eq!(
+            merged
+                .iter()
+                .map(|i| i.headline.as_str())
+                .collect::<Vec<_>>(),
+            vec!["newer JP story", "older US story"],
+            "a merged wire must be newest-first across regions, not region by region"
+        );
+    }
+
+    #[test]
+    fn the_region_survives_the_merge() {
+        // Once the lists are interleaved there is nothing else left to say
+        // where a story came from, so it has to be carried on the item.
+        let merged = NewsIntelligence::merge_wire(vec![RegionalNews {
+            region: Region::Japan,
+            items: vec![item("a story", 1)],
+        }]);
+        assert!(merged[0].source.ends_with("jp"), "{}", merged[0].source);
+    }
+
+    #[test]
+    fn one_story_carried_by_two_regions_appears_once() {
+        let merged = NewsIntelligence::merge_wire(vec![
+            RegionalNews {
+                region: Region::Global,
+                items: vec![item("Fed holds rates", 10)],
+            },
+            RegionalNews {
+                region: Region::UnitedStates,
+                items: vec![item("Fed holds rates", 12)],
+            },
+        ]);
+        assert_eq!(merged.len(), 1);
+        // The earlier copy wins, which is also the newer one after sorting.
+        assert!(merged[0].source.ends_with("global"));
+    }
+
+    #[test]
+    fn a_region_that_returned_nothing_does_not_break_the_wire() {
+        let merged = NewsIntelligence::merge_wire(vec![
+            RegionalNews {
+                region: Region::China,
+                items: Vec::new(),
+            },
+            RegionalNews {
+                region: Region::Japan,
+                items: vec![item("a story", 1)],
+            },
+        ]);
+        assert_eq!(merged.len(), 1);
+    }
 }
 
 #[cfg(test)]

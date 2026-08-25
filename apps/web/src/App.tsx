@@ -9,6 +9,7 @@ import { BacktestPanel } from "./components/workspace/BacktestPanel";
 import { BotPanel } from "./components/workspace/BotPanel";
 import { BotBuilder } from "./components/workspace/BotBuilder";
 import type { Strategy as StrategyDocument } from "./services/strategy";
+import { NewsWirePanel } from "./components/workspace/NewsWirePanel";
 import { PluginPanel } from "./components/workspace/PluginPanel";
 import { GoalPanel } from "./components/workspace/GoalPanel";
 import { ModelPicker } from "./components/workspace/ModelPicker";
@@ -681,6 +682,12 @@ export const App: React.FC = () => {
           </div>
 
           <div {...showPanel("news")}>
+            <NewsWirePanel
+              signedIn={user.account !== null}
+              locale={locale}
+              labels={t.wire}
+              reloadKey={user.account?.favorites.length ?? 0}
+            />
             <NewsPanel
               briefing={briefing}
               loading={loadingNews}

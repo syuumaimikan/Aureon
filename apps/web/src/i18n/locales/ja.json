@@ -550,5 +550,31 @@
     "volatile": "高ボラティリティ",
     "calm": "低ボラティリティ",
     "crisis": "急変"
+  },
+  "wire": {
+    "title": "マーケットニュース",
+    "offline": "オフライン",
+    "loading": "読み込み中…",
+    "empty": "現在、表示できるニュースはありません。",
+    "allFiltered": "絞り込みの結果、該当なし",
+    "hiddenByFilter": "絞り込みで非表示",
+    "favoritesOnly": "お気に入り",
+    "searchPlaceholder": "見出しを検索…",
+    "region_global": "世界",
+    "region_us": "米国",
+    "region_jp": "日本",
+    "region_eu": "欧州",
+    "region_uk": "英国",
+    "region_cn": "中国",
+    "region_kr": "韓国",
+    "event_earnings": "決算",
+    "event_macro": "マクロ",
+    "event_regulation": "規制",
+    "event_geopolitics": "地政学",
+    "event_product": "製品",
+    "event_flow": "資金流",
+    "sentiment_positive": "ポジティブ",
+    "sentiment_neutral": "中立",
+    "sentiment_negative": "ネガティブ"
   }
 }
