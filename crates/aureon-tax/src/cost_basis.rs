@@ -331,7 +331,7 @@ impl<'a> Engine<'a> {
 
         match transaction.kind {
             TxKind::Buy | TxKind::NftSell => {
-                let cost = self.value_of_quote(transaction)?;
+                let cost = self.value_of_transaction(transaction)?;
                 Ok(Some((
                     transaction.base_asset.clone(),
                     transaction.base_amount,
@@ -412,7 +412,7 @@ impl<'a> Engine<'a> {
 
         match transaction.kind {
             TxKind::Buy => {
-                let cost = self.value_of_quote(transaction)?;
+                let cost = self.value_of_transaction(transaction)?;
                 self.credit(
                     holdings,
                     &transaction.base_asset,
@@ -422,7 +422,7 @@ impl<'a> Engine<'a> {
             }
 
             TxKind::Sell => {
-                let proceeds = self.value_of_quote(transaction)?;
+                let proceeds = self.value_of_transaction(transaction)?;
                 let fee = self.fee_in_base(transaction)?;
                 self.debit(
                     holdings,
@@ -493,7 +493,7 @@ impl<'a> Engine<'a> {
             }
 
             TxKind::NftSell => {
-                let proceeds = self.value_of_quote(transaction)?;
+                let proceeds = self.value_of_transaction(transaction)?;
                 let fee = self.fee_in_base(transaction)?;
                 self.debit(
                     holdings,
@@ -643,21 +643,23 @@ impl<'a> Engine<'a> {
         Ok(())
     }
 
-    /// The base-fiat value of what a transaction paid or received.
-    fn value_of_quote(&self, transaction: &Transaction) -> TaxResult<Decimal> {
-        let asset = transaction.quote_asset.as_ref().ok_or_else(|| {
-            TaxError::Incomplete(format!(
-                "a {} needs the amount paid or received",
-                transaction.kind.as_str()
-            ))
-        })?;
-        let amount = transaction.quote_amount.ok_or_else(|| {
-            TaxError::Incomplete(format!(
-                "a {} needs the amount paid or received",
-                transaction.kind.as_str()
-            ))
-        })?;
-        self.value_in_base(asset, amount, transaction.timestamp)
+    /// What a transaction was worth, in base fiat.
+    ///
+    /// Prefers what was actually paid or received, because that is a fact
+    /// about this trade. Falls back to the market price of the asset itself
+    /// for a ledger row whose counterparty could not be identified — less
+    /// exact, but far better than dropping the transaction, and the importer
+    /// marks such rows so a review screen can show which figures came from a
+    /// market price rather than a receipt.
+    fn value_of_transaction(&self, transaction: &Transaction) -> TaxResult<Decimal> {
+        if let (Some(asset), Some(amount)) = (&transaction.quote_asset, transaction.quote_amount) {
+            return self.value_in_base(asset, amount, transaction.timestamp);
+        }
+        self.value_in_base(
+            &transaction.base_asset,
+            transaction.base_amount,
+            transaction.timestamp,
+        )
     }
 
     /// A transaction's fee, in base fiat.

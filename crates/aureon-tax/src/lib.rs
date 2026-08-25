@@ -41,6 +41,7 @@
 
 pub mod cost_basis;
 pub mod error;
+pub mod import;
 pub mod price;
 pub mod transaction;
 
@@ -48,6 +49,7 @@ pub use cost_basis::{
     to_filing_precision, Calculation, Engine, Holding, IncomeEvent, Method, RealizedGain,
 };
 pub use error::{TaxError, TaxResult};
+pub use import::{read_csv, CsvFormat, ImportReport, SkippedRow};
 pub use price::{
     LayeredPrices, ManualPrices, PriceSource, PriceTable, RecordedPrice, MAX_PRICE_GAP,
 };
