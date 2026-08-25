@@ -422,8 +422,8 @@ fn describe(
         ),
         Feasibility::Comfortable => (
             format!(
-                "Reaching {:.0} in {days} days needs about {} a year — within the range a \
-                 diversified portfolio has historically delivered.",
+                "Reaching {:.0} in {days} days needs {} — within the range a diversified \
+                 portfolio has historically delivered.",
                 goal.target_amount,
                 percent(effective_required)
             ),
@@ -436,8 +436,8 @@ fn describe(
         ),
         Feasibility::Ambitious => (
             format!(
-                "Reaching {:.0} in {days} days needs about {} a year. That is achievable but \
-                 well above average, and it is not something to count on.",
+                "Reaching {:.0} in {days} days needs {}. That is achievable but well above \
+                 average, and it is not something to count on.",
                 goal.target_amount,
                 percent(effective_required)
             ),
@@ -471,7 +471,7 @@ fn describe(
     ) {
         if contributions > 0.0 {
             notes_en.push(format!(
-                "Planned deposits of {contributions:.0} cut the required return from {} to {} a year.",
+                "Planned deposits of {contributions:.0} cut the required return from {} to {}.",
                 percent(required_annualized),
                 percent(effective_required)
             ));
@@ -718,6 +718,25 @@ mod tests {
                 assessment.notes_ja.len(),
                 "note counts differ for {:?}",
                 assessment.feasibility
+            );
+        }
+    }
+
+    #[test]
+    fn a_summary_never_repeats_a_unit() {
+        // The percentage formatter supplies "about ... a year"; a sentence
+        // that also carried them produced "about about 14.5% a year a year".
+        for (target, days) in [(11_000.0, 365 * 3), (20_000.0, 365 * 4)] {
+            let assessment = GoalPlanner::assess(&goal(target, days), 10_000.0, Utc::now());
+            assert!(
+                !assessment.summary_en.contains("about about"),
+                "{}",
+                assessment.summary_en
+            );
+            assert!(
+                !assessment.summary_en.contains("a year a year"),
+                "{}",
+                assessment.summary_en
             );
         }
     }

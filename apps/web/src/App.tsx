@@ -2,17 +2,23 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 
 import { TradingChart } from "./components/chart/TradingChart";
 import { Logo } from "./components/Logo";
+import { AuthPanel } from "./components/account/AuthPanel";
 import { AiInsightPanel } from "./components/workspace/AiInsightPanel";
+import { AlertsPanel } from "./components/workspace/AlertsPanel";
 import { BacktestPanel } from "./components/workspace/BacktestPanel";
+import { BotPanel } from "./components/workspace/BotPanel";
+import { GoalPanel } from "./components/workspace/GoalPanel";
 import { ModelPicker } from "./components/workspace/ModelPicker";
 import { NewsPanel } from "./components/workspace/NewsPanel";
 import { OrderTicket } from "./components/workspace/OrderTicket";
 import { PortfolioPanel } from "./components/workspace/PortfolioPanel";
+import { WatchlistPanel } from "./components/workspace/WatchlistPanel";
 import { ServerSetup } from "./components/workspace/ServerSetup";
 import {
   SymbolSearch,
   type SelectedInstrument,
 } from "./components/workspace/SymbolSearch";
+import { useAccount } from "./hooks/useAccount";
 import { useLiveQuotes } from "./hooks/useLiveQuotes";
 import { needsServerAddress } from "./services/endpoint";
 import { getDictionary, type SupportedLanguage } from "./i18n";
@@ -36,7 +42,16 @@ import {
 const TIMEFRAMES: Timeframe[] = ["m5", "m15", "h1", "h4", "d1", "w1"];
 
 /** Mobile tabs. Desktop shows every panel at once. */
-type MobileTab = "chart" | "ai" | "trade" | "news" | "portfolio" | "backtest";
+type MobileTab =
+  | "chart"
+  | "ai"
+  | "trade"
+  | "news"
+  | "portfolio"
+  | "backtest"
+  | "alerts"
+  | "goals"
+  | "bots";
 
 const DEFAULT_INSTRUMENT: SelectedInstrument = {
   symbol: "AAPL",
@@ -112,10 +127,14 @@ export const App: React.FC = () => {
 
   // `null` while we are still working out whether this build needs one.
   const [awaitingServer, setAwaitingServer] = useState<boolean | null>(null);
+  // Someone who declined the sign-in screen still gets the whole product;
+  // only the per-account features stay out of reach.
+  const [skippedAuth, setSkippedAuth] = useState(false);
   const [loadingChart, setLoadingChart] = useState(true);
   const [loadingNews, setLoadingNews] = useState(true);
   const [chartError, setChartError] = useState<string | null>(null);
 
+  const user = useAccount();
   const t = getDictionary(language);
   const locale = language === "ja" ? "ja-JP" : "en-US";
 
@@ -129,6 +148,26 @@ export const App: React.FC = () => {
     [],
   );
   const { quotes, connected } = useLiveQuotes(watchSubscriptions);
+
+  // Adopt the account's saved language once, on sign-in. Changing the picker
+  // afterwards must not be undone on the next render.
+  const adoptedLanguage = React.useRef(false);
+  useEffect(() => {
+    if (!adoptedLanguage.current && user.account) {
+      adoptedLanguage.current = true;
+      setLanguage(user.account.settings.language);
+    }
+  }, [user.account]);
+
+  /** The instrument on screen, in the shape the account API expects. */
+  const currentRef = useMemo(
+    () => ({
+      symbol: instrument.symbol,
+      asset_class: instrument.assetClass,
+      exchange: instrument.exchange,
+    }),
+    [instrument],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -270,6 +309,22 @@ export const App: React.FC = () => {
     );
   }
 
+  if (user.loading) {
+    return <div className="workspace workspace--booting" />;
+  }
+
+  if (!user.account && !skippedAuth) {
+    return (
+      <AuthPanel
+        labels={t.auth}
+        error={user.error}
+        onSignIn={user.signIn}
+        onSignUp={user.signUp}
+        onSkip={() => setSkippedAuth(true)}
+      />
+    );
+  }
+
   return (
     <div className="workspace">
       <header className="workspace__topbar">
@@ -310,6 +365,31 @@ export const App: React.FC = () => {
           <span className={`mode-badge mode-badge--${mode}`}>
             {mode === "demo" ? t.workspace.demoMode : t.workspace.liveMode}
           </span>
+          {user.account && (
+            <>
+              <button
+                type="button"
+                className={`star-button ${user.isFavorite(currentRef) ? "star-button--on" : ""}`}
+                onClick={() => void user.toggleFavorite(currentRef)}
+                title={
+                  user.isFavorite(currentRef) ? t.star.remove : t.star.add
+                }
+              >
+                ★
+              </button>
+              <button
+                type="button"
+                className={`star-button ${user.isWatched(currentRef) ? "star-button--on" : ""}`}
+                onClick={() => void user.toggleWatchlist(currentRef)}
+                title={
+                  user.isWatched(currentRef) ? t.star.unwatch : t.star.watch
+                }
+              >
+                AI
+              </button>
+            </>
+          )}
+
           <select
             className="language-select"
             value={language}
@@ -321,6 +401,25 @@ export const App: React.FC = () => {
             <option value="en">EN</option>
             <option value="ja">日本語</option>
           </select>
+
+          {user.account ? (
+            <button
+              type="button"
+              className="chip"
+              onClick={() => void user.signOut()}
+              title={`${t.auth.signedInAs} ${user.account.email}`}
+            >
+              {t.auth.signOut}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="chip"
+              onClick={() => setSkippedAuth(false)}
+            >
+              {t.auth.signIn}
+            </button>
+          )}
         </div>
       </header>
 
@@ -484,6 +583,58 @@ export const App: React.FC = () => {
             />
           </div>
 
+          <div {...showPanel("alerts")}>
+            <AlertsPanel
+              signedIn={user.account !== null}
+              language={language}
+              labels={t.alerts}
+              locale={locale}
+              onSelectSymbol={(symbol, assetClass, exchange) =>
+                setInstrument({
+                  symbol,
+                  assetClass: normalizeAssetClass(assetClass),
+                  exchange,
+                  displayName: symbol,
+                  displayNameJa: null,
+                  venue: "us",
+                })
+              }
+            />
+          </div>
+
+          <div {...showPanel("alerts")}>
+            <WatchlistPanel
+              account={user.account}
+              signedIn={user.account !== null}
+              labels={t.watchlist}
+              onSelectSymbol={(symbol, assetClass, exchange) =>
+                setInstrument({
+                  symbol,
+                  assetClass: normalizeAssetClass(assetClass),
+                  exchange,
+                  displayName: symbol,
+                  displayNameJa: null,
+                  venue: "us",
+                })
+              }
+              onRemoveFavorite={(entry) =>
+                void user.toggleFavorite(entry)
+              }
+              onRemoveFromWatchlist={(entry) =>
+                void user.toggleWatchlist(entry)
+              }
+              onSettingsChanged={() => void user.refresh()}
+            />
+          </div>
+
+          <div {...showPanel("goals")}>
+            <GoalPanel language={language} labels={t.goals} locale={locale} />
+          </div>
+
+          <div {...showPanel("bots")}>
+            <BotPanel labels={t.bots} />
+          </div>
+
           <div {...showPanel("backtest")}>
             <BacktestPanel
               instrument={instrument}
@@ -511,6 +662,9 @@ export const App: React.FC = () => {
             ["ai", t.mobileNav.ai],
             ["trade", t.mobileNav.trade],
             ["portfolio", t.mobileNav.portfolio],
+            ["alerts", t.alerts.title],
+            ["goals", t.goals.title],
+            ["bots", t.bots.title],
             ["backtest", t.mobileNav.backtest],
             ["news", t.mobileNav.news],
           ] as Array<[MobileTab, string]>
