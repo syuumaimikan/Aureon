@@ -24,6 +24,27 @@ jobs:
   verify:
     name: Test
     runs-on: ubuntu-latest
+
+    # Same database as CI. A release must not be cut from code whose storage
+    # tests skipped for want of a server.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aureon
+          POSTGRES_PASSWORD: aureon
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      AUREON_TEST_DATABASE_URL: postgres://aureon:aureon@localhost:5432/postgres
+      AUREON_REQUIRE_DATABASE: "1"
+
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

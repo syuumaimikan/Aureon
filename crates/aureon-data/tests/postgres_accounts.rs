@@ -9,7 +9,10 @@
 //! reproducible on a fresh machine and in CI rather than depending on someone
 //! having Postgres installed. The download is cached after the first run.
 //!
-//! Set `AUREON_TEST_DATABASE_URL` to point at an existing server instead.
+//! Set `AUREON_TEST_DATABASE_URL` to point at an existing server instead —
+//! CI does, using a service container. Either way each test gets its own
+//! database, so they can run in parallel and none of them inherits another's
+//! tables.
 
 use std::sync::Arc;
 
@@ -64,15 +67,45 @@ fn skip_or_fail(reason: &str) -> Option<TestDatabase> {
     None
 }
 
+/// Point a connection URL at a different database on the same server.
+///
+/// The database name is the last path segment, so this swaps that and leaves
+/// the credentials, host, port and query string alone.
+fn with_database_name(url: &str, name: &str) -> String {
+    let (prefix, rest) = match url.rsplit_once('/') {
+        Some(parts) => parts,
+        None => return url.to_string(),
+    };
+    match rest.split_once('?') {
+        Some((_, query)) => format!("{prefix}/{name}?{query}"),
+        None => format!("{prefix}/{name}"),
+    }
+}
+
 async fn database() -> Option<TestDatabase> {
     // An externally-provided server wins, so CI can use a service container.
     if let Ok(url) = std::env::var("AUREON_TEST_DATABASE_URL") {
-        let pool = PgPool::connect(&url)
+        let admin = PgPool::connect(&url)
             .await
             .expect("AUREON_TEST_DATABASE_URL should be reachable");
+
+        // Each test gets its own database on that server. Sharing one would
+        // make `every_migration_applies_to_a_fresh_database` a lie -- the
+        // second test to run would find the tables already there -- and would
+        // let tests running in parallel see each other's rows.
+        let name = format!("aureon_test_{}", Uuid::new_v4().simple());
+        sqlx::query(&format!("CREATE DATABASE \"{name}\""))
+            .execute(&admin)
+            .await
+            .expect("the test role should be allowed to create databases");
+        admin.close().await;
+
+        let pool = PgPool::connect(&with_database_name(&url, &name))
+            .await
+            .expect("the freshly created database should accept a connection");
         aureon_data::run_migrations(&pool)
             .await
-            .expect("migrations should apply");
+            .expect("every migration should apply to a fresh database");
         return Some(TestDatabase { pool, server: None });
     }
 
@@ -575,4 +608,19 @@ async fn settings_changes_persist() {
         assert_eq!(reloaded.settings.ai_watchlist_limit, 1);
         assert_eq!(reloaded.ai_watchlist.len(), 1);
     });
+}
+
+// ------------------------------------------------------------------ helpers
+
+#[test]
+fn a_database_name_is_swapped_without_losing_the_rest_of_the_url() {
+    assert_eq!(
+        with_database_name("postgres://user:pw@localhost:5432/postgres", "fresh"),
+        "postgres://user:pw@localhost:5432/fresh"
+    );
+    // Options such as `sslmode` live after the name and must survive.
+    assert_eq!(
+        with_database_name("postgres://u@host/postgres?sslmode=require", "fresh"),
+        "postgres://u@host/fresh?sslmode=require"
+    );
 }
