@@ -759,5 +759,24 @@
     "income": "Income",
     "noData": "Nothing to chart yet. Import a CSV or connect an exchange first.",
     "unpricedNote": "Not included — no price available"
+  },
+  "returnDistribution": {
+    "title": "Where the return could land",
+    "derivedNote": "Redrawn from the interval above, not measured separately — it restates the same forecast rather than adding to it.",
+    "odds": "Odds",
+    "worseThan": "worse than",
+    "betterThan": "better than",
+    "chanceAbove": "Chance of gaining more than",
+    "chanceBelow": "Chance of losing more than"
+  },
+  "attribution": {
+    "title": "What moved this forecast",
+    "intro": "Each bar is a term that was actually in the sum — a model's weighted share, the news adjustment applied, the pull-back applied when models disagree. Nothing here is added for narrative.",
+    "ensembleBase": "Before adjustment",
+    "finalForecast": "Final forecast",
+    "disagreement": "Disagreement",
+    "disagreementHigh": "The models disagree substantially. A confident-looking headline over a split ensemble deserves less weight than it appears to.",
+    "unexplained": "Unexplained",
+    "unexplainedNote": "Part of the forecast is not accounted for by the factors above. It is shown rather than folded into the largest bar, because a chart that always adds up would hide it."
   }
 }

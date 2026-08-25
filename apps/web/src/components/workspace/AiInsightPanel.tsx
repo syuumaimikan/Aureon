@@ -3,6 +3,11 @@ import React from "react";
 import type { ContentLanguage } from "../../i18n";
 
 import type { ForecastResponse } from "../../services/trading";
+import {
+  ReturnDistributionPanel,
+  type ReturnDistributionLabels,
+} from "./ReturnDistribution";
+import { AttributionPanel, type AttributionLabels } from "./AttributionPanel";
 
 interface AiInsightPanelProps {
   forecast: ForecastResponse | null;
@@ -27,6 +32,8 @@ interface AiInsightPanelProps {
     down: string;
     loading: string;
   };
+  distributionLabels: ReturnDistributionLabels;
+  attributionLabels: AttributionLabels;
 }
 
 /**
@@ -40,6 +47,8 @@ export const AiInsightPanel: React.FC<AiInsightPanelProps> = ({
   forecast,
   language,
   labels,
+  distributionLabels,
+  attributionLabels,
 }) => {
   if (!forecast) {
     return (
@@ -178,6 +187,22 @@ export const AiInsightPanel: React.FC<AiInsightPanelProps> = ({
 
       {forecast.model_note && (
         <p className="feedback feedback--warn small">{forecast.model_note}</p>
+      )}
+
+      {/* The shape behind the headline number, and the arithmetic behind the
+          shape. Both come from the same response; neither is generated. */}
+      {forecast.distribution && (
+        <ReturnDistributionPanel
+          distribution={forecast.distribution}
+          labels={distributionLabels}
+        />
+      )}
+
+      {forecast.attribution && (
+        <AttributionPanel
+          attribution={forecast.attribution}
+          labels={attributionLabels}
+        />
       )}
     </section>
   );

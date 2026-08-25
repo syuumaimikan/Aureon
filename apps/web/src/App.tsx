@@ -801,6 +801,8 @@ export const App: React.FC = () => {
                 forecast={forecast}
                 language={contentLanguage}
                 labels={t.aiInsight}
+                distributionLabels={t.returnDistribution}
+                attributionLabels={t.attribution}
               />
             </div>
 

@@ -50,6 +50,54 @@ export interface SymbolSearchResult {
   sector?: string | null;
 }
 
+/**
+ * A forecast's full shape.
+ *
+ * Derived from the interval the model already published, not measured —
+ * `source` says which, and a client showing a histogram should say so too.
+ */
+export interface ReturnDistribution {
+  source: "interval_normal" | "model_quantiles";
+  mean: number;
+  standard_deviation: number;
+  buckets: Array<{
+    /** `null` means unbounded below. JSON has no infinity. */
+    lower: number | null;
+    /** `null` means unbounded above. */
+    upper: number | null;
+    probability: number;
+  }>;
+  thresholds: Array<{
+    threshold: number;
+    probability: number;
+    /** P(return > threshold) when true, P(return < threshold) otherwise. */
+    above: boolean;
+  }>;
+}
+
+/** One term in the sum that produced the forecast. */
+export interface AttributionFactor {
+  kind: "model" | "news" | "consensus";
+  key: string;
+  label: string;
+  /** Signed: negative pulled the forecast down. */
+  contribution: number;
+  weight?: number | null;
+}
+
+export interface Attribution {
+  expected_return: number;
+  ensemble_base: number;
+  factors: AttributionFactor[];
+  /**
+   * What the factors do not account for. Non-zero means something moved the
+   * forecast this decomposition cannot see, and it is shown rather than
+   * folded into the largest bar.
+   */
+  residual: number;
+  disagreement: number;
+}
+
 export interface Candle {
   timestamp: string;
   /** Decimal-as-string. */
@@ -209,6 +257,9 @@ export interface ForecastResponse {
   forecast: ChartForecast;
   decision: SignalDecision;
   news_signal: NewsSignal | null;
+  /** Absent when the interval it derives from is unusable. */
+  distribution?: ReturnDistribution | null;
+  attribution: Attribution;
   news_adjustment: NewsAdjustment;
 }
 
