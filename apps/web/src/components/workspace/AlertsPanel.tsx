@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 
 import type { ContentLanguage } from "../../i18n";
+import { PushToggle } from "./PushToggle";
 
 import {
   Alert,
@@ -14,6 +15,7 @@ interface AlertsPanelProps {
   signedIn: boolean;
   /** Content language for the server, not the UI language. */
   language: ContentLanguage;
+  pushLabels: Record<string, string>;
   labels: {
     title: string;
     empty: string;
@@ -62,6 +64,7 @@ export const AlertsPanel: React.FC<AlertsPanelProps> = ({
   signedIn,
   language,
   labels,
+  pushLabels,
   locale,
   onSelectSymbol,
 }) => {
@@ -169,6 +172,8 @@ export const AlertsPanel: React.FC<AlertsPanelProps> = ({
           </button>
         )}
       </div>
+
+      <PushToggle signedIn={signedIn} labels={pushLabels} />
 
       {note && <p className="muted small">{note}</p>}
 

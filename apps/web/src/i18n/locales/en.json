@@ -445,5 +445,15 @@
     "wire": "Market wire",
     "news": "News & Social",
     "appearance": "Appearance"
+  },
+  "push": {
+    "turnOn": "Turn on notifications",
+    "turnOff": "Notifications on",
+    "working": "Working…",
+    "hint": "Get told when a watched market moves, even with Aureon closed.",
+    "activeOn": "Devices:",
+    "unsupported": "This browser cannot receive notifications. On iPhone, add Aureon to the Home Screen first.",
+    "notConfigured": "This server has no notification key configured, so alerts stay in the inbox.",
+    "denied": "Notifications are blocked for this site. Allow them in your browser's site settings to turn them back on."
   }
 }

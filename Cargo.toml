@@ -7,6 +7,7 @@ members = [
     "crates/aureon-market",
     "crates/aureon-data",
     "crates/aureon-news",
+  "crates/aureon-notify",
     "crates/aureon-prediction",
     "crates/aureon-regime",
     "crates/aureon-risk",

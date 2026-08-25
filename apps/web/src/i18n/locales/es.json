@@ -445,5 +445,15 @@
     "wire": "Teletipo",
     "news": "Noticias y redes",
     "appearance": "Apariencia"
+  },
+  "push": {
+    "turnOn": "Activar notificaciones",
+    "turnOff": "Notificaciones activas",
+    "working": "Procesando…",
+    "hint": "Recibe avisos cuando un mercado que sigues se mueva, incluso con Aureon cerrado.",
+    "activeOn": "Dispositivos:",
+    "unsupported": "Este navegador no puede recibir notificaciones. En el iPhone, añade Aureon a la pantalla de inicio primero.",
+    "notConfigured": "Este servidor no tiene clave de notificaciones configurada, así que las alertas se quedan en la bandeja.",
+    "denied": "Las notificaciones están bloqueadas para este sitio. Permítelas en los ajustes del navegador para reactivarlas."
   }
 }

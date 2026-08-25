@@ -445,5 +445,15 @@
     "wire": "Markt-Ticker",
     "news": "Nachrichten & Social",
     "appearance": "Darstellung"
+  },
+  "push": {
+    "turnOn": "Benachrichtigungen einschalten",
+    "turnOff": "Benachrichtigungen an",
+    "working": "Wird verarbeitet…",
+    "hint": "Wirst benachrichtigt, wenn sich ein beobachteter Markt bewegt — auch bei geschlossenem Aureon.",
+    "activeOn": "Geräte:",
+    "unsupported": "Dieser Browser kann keine Benachrichtigungen empfangen. Auf dem iPhone Aureon zuerst zum Home-Bildschirm hinzufügen.",
+    "notConfigured": "Für diesen Server ist kein Benachrichtigungsschlüssel hinterlegt; Warnungen bleiben im Posteingang.",
+    "denied": "Benachrichtigungen sind für diese Seite blockiert. In den Website-Einstellungen des Browsers wieder erlauben."
   }
 }

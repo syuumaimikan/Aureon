@@ -117,6 +117,11 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
             "/api/v1/account/alerts/read-all",
             post(accounts::mark_all_alerts_read),
         )
+        // Push notification devices.
+        .route("/api/v1/push/key", get(accounts::push_key))
+        .route("/api/v1/push/devices", get(accounts::list_push_devices))
+        .route("/api/v1/push/subscribe", post(accounts::subscribe_push))
+        .route("/api/v1/push/unsubscribe", post(accounts::unsubscribe_push))
         .route(
             "/api/v1/account/alerts/:id/read",
             post(accounts::mark_alert_read),

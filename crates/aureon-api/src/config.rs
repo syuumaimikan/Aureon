@@ -7,6 +7,11 @@ pub struct ServerConfig {
     pub port: u16,
     pub environment: AppEnvironment,
     pub enable_db_persistence: bool,
+    /// VAPID private key, base64url. Absent means push is off and alerts are
+    /// recorded but not delivered — the inbox still works.
+    pub vapid_private_key: Option<String>,
+    /// Contact for the push service operator, `mailto:` or `https:`.
+    pub vapid_subject: String,
     pub paper_trading_enabled: bool,
     pub auto_sync_enabled: bool,
     pub auto_sync_interval_seconds: u64,
@@ -46,6 +51,12 @@ impl ServerConfig {
             .and_then(|value| value.parse().ok())
             .unwrap_or_default();
         let enable_db_persistence = env_bool("ENABLE_DB_PERSISTENCE", false);
+        let vapid_private_key = std::env::var("VAPID_PRIVATE_KEY")
+            .ok()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        let vapid_subject =
+            std::env::var("VAPID_SUBJECT").unwrap_or_else(|_| "mailto:admin@localhost".to_string());
         let paper_trading_enabled = env_bool("ENABLE_PAPER_TRADING", true);
         let auto_sync_enabled = env_bool("ENABLE_AUTO_SYNC", false);
         let auto_sync_interval_seconds = env::var("AUTO_SYNC_INTERVAL_SECONDS")
@@ -127,6 +138,8 @@ impl ServerConfig {
             port,
             environment,
             enable_db_persistence,
+            vapid_private_key,
+            vapid_subject,
             paper_trading_enabled,
             auto_sync_enabled,
             auto_sync_interval_seconds,
@@ -164,6 +177,8 @@ impl ServerConfig {
             port: 0,
             environment: AppEnvironment::Test,
             enable_db_persistence: false,
+            vapid_private_key: None,
+            vapid_subject: "mailto:admin@localhost".to_string(),
             paper_trading_enabled: true,
             auto_sync_enabled: false,
             auto_sync_interval_seconds: 300,

@@ -1,0 +1,30 @@
+[package]
+name = "aureon-notify"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# Web Push is RFC 8291 (encryption) plus RFC 8292 (VAPID). Both are built here
+# from pure-Rust primitives rather than pulled in as a ready-made crate,
+# because every such crate ships its own HTTP stack — libcurl or an older hyper
+# — and the workspace already has reqwest. One protocol implementation is a
+# smaller cost than a second HTTP client in the binary.
+#
+# Versions are pinned to the same RustCrypto generation as the rest of the
+# workspace (digest 0.10), so there is one copy of sha2 rather than two.
+aes-gcm = "0.10"
+base64 = "0.22"
+chrono.workspace = true
+hkdf = "0.12"
+p256 = { version = "0.13", features = ["ecdh", "ecdsa"] }
+rand = "0.8"
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

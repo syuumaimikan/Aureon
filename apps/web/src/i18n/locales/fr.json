@@ -445,5 +445,15 @@
     "wire": "Fil de marché",
     "news": "Actualités et réseaux",
     "appearance": "Apparence"
+  },
+  "push": {
+    "turnOn": "Activer les notifications",
+    "turnOff": "Notifications activées",
+    "working": "Traitement…",
+    "hint": "Soyez averti quand un marché suivi bouge, même Aureon fermé.",
+    "activeOn": "Appareils :",
+    "unsupported": "Ce navigateur ne peut pas recevoir de notifications. Sur iPhone, ajoutez d'abord Aureon à l'écran d'accueil.",
+    "notConfigured": "Ce serveur n'a pas de clé de notification configurée : les alertes restent dans la boîte de réception.",
+    "denied": "Les notifications sont bloquées pour ce site. Autorisez-les dans les paramètres du navigateur pour les réactiver."
   }
 }

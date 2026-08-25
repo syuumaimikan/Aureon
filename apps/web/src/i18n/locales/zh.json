@@ -445,5 +445,15 @@
     "wire": "市场快讯",
     "news": "新闻与社交",
     "appearance": "外观"
+  },
+  "push": {
+    "turnOn": "开启通知",
+    "turnOff": "通知已开启",
+    "working": "处理中…",
+    "hint": "即使关闭 Aureon，关注的行情出现波动时也会通知你。",
+    "activeOn": "设备数:",
+    "unsupported": "此浏览器无法接收通知。在 iPhone 上请先将 Aureon 添加到主屏幕。",
+    "notConfigured": "此服务器未配置通知密钥，提醒只会留在收件箱中。",
+    "denied": "本站通知已被拦截。请在浏览器的网站设置中重新允许。"
   }
 }

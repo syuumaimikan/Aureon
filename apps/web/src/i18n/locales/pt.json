@@ -445,5 +445,15 @@
     "wire": "Fio de mercado",
     "news": "Notícias e redes",
     "appearance": "Aparência"
+  },
+  "push": {
+    "turnOn": "Ativar notificações",
+    "turnOff": "Notificações ativas",
+    "working": "A processar…",
+    "hint": "Seja avisado quando um mercado que segue se mexer, mesmo com o Aureon fechado.",
+    "activeOn": "Dispositivos:",
+    "unsupported": "Este navegador não consegue receber notificações. No iPhone, adicione primeiro o Aureon ao ecrã principal.",
+    "notConfigured": "Este servidor não tem chave de notificações configurada, por isso os alertas ficam na caixa de entrada.",
+    "denied": "As notificações estão bloqueadas para este site. Permita-as nas definições do navegador para as reativar."
   }
 }

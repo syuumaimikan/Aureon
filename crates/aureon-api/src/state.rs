@@ -1,8 +1,9 @@
-use aureon_account::{AccountService, AccountStore, Alert};
+use aureon_account::{AccountService, AccountStore, NotificationStore};
 use aureon_core::{AppEnvironment, Candle, Quote, TradingMode};
 use aureon_market::{MarketDataService, SymbolSearchProvider};
 use aureon_ml::CustomModelRegistry;
 use aureon_news::LiveFeedClient;
+use aureon_notify::PushSender;
 use aureon_paper_trading::PaperAccount;
 use aureon_strategy::{FinancialGoal, StrategyStore};
 use chrono::{DateTime, Utc};
@@ -71,8 +72,15 @@ pub struct AppState {
     pub goals: Arc<Mutex<HashMap<String, FinancialGoal>>>,
     /// Accounts, sessions, and the per-user lists that sync across devices.
     pub accounts: AccountService,
-    /// Raised alerts per account, newest first.
-    pub alerts: Arc<Mutex<HashMap<uuid::Uuid, Vec<Alert>>>>,
+    /// The alert inbox and the devices it is pushed to.
+    ///
+    /// Persisted when there is a database. An inbox that did not survive a
+    /// restart would let a push arrive for an alert the app can no longer
+    /// show, which is worse than not notifying at all.
+    pub notifications: Arc<dyn NotificationStore>,
+    /// Web Push delivery, when a VAPID key is configured. `None` means alerts
+    /// are recorded but not pushed — the inbox still works.
+    pub push: Option<Arc<PushSender>>,
 }
 
 /// Everything `AppState::new` needs, grouped so the constructor does not take
@@ -96,6 +104,9 @@ pub struct AppStateConfig {
     pub account_store: Arc<dyn AccountStore>,
     /// Where bots live. Follows the same choice as `account_store`.
     pub strategy_store: Arc<dyn StrategyStore>,
+    /// Where alerts and push subscriptions live.
+    pub notification_store: Arc<dyn NotificationStore>,
+    pub push: Option<Arc<PushSender>>,
 }
 
 impl AppState {
@@ -125,7 +136,8 @@ impl AppState {
             strategies: config.strategy_store,
             goals: Arc::new(Mutex::new(HashMap::new())),
             accounts: AccountService::new(config.account_store),
-            alerts: Arc::new(Mutex::new(HashMap::new())),
+            notifications: config.notification_store,
+            push: config.push,
         })
     }
 }

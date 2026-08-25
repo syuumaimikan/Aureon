@@ -328,53 +328,189 @@ pub async fn list_alerts(
     State(state): State<Arc<AppState>>,
     caller: AuthenticatedAccount,
     Query(query): Query<AlertQuery>,
-) -> Json<AlertsResponse> {
-    let store = state.alerts.lock().await;
-    let all = store.get(&caller.id()).cloned().unwrap_or_default();
-    let unread_count = all.iter().filter(|alert| !alert.read).count();
+) -> Result<Json<AlertsResponse>, ApiError> {
+    // The unread count is over the whole inbox, not the returned page: a badge
+    // that only counted what fit on screen would be wrong exactly when it
+    // matters.
+    let unread_count = state
+        .notifications
+        .list_alerts(caller.id(), true)
+        .await
+        .map_err(map_account_error)?
+        .len();
 
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
-    let alerts = all
+    let alerts = state
+        .notifications
+        .list_alerts(caller.id(), query.unread_only)
+        .await
+        .map_err(map_account_error)?
         .into_iter()
-        .filter(|alert| !query.unread_only || !alert.read)
         .take(limit)
         .collect();
 
-    Json(AlertsResponse {
+    Ok(Json(AlertsResponse {
         alerts,
         unread_count,
-    })
+    }))
 }
 
 pub async fn mark_alert_read(
     State(state): State<Arc<AppState>>,
     caller: AuthenticatedAccount,
     Path(alert_id): Path<Uuid>,
-) -> Json<StatusResponse> {
-    let mut store = state.alerts.lock().await;
-    let ok = store
-        .get_mut(&caller.id())
-        .and_then(|alerts| alerts.iter_mut().find(|alert| alert.id == alert_id))
-        .map(|alert| {
-            alert.read = true;
-            true
-        })
-        .unwrap_or(false);
-
-    Json(StatusResponse { ok })
+) -> Result<Json<StatusResponse>, ApiError> {
+    let ok = state
+        .notifications
+        .mark_read(caller.id(), alert_id)
+        .await
+        .map_err(map_account_error)?;
+    Ok(Json(StatusResponse { ok }))
 }
 
 pub async fn mark_all_alerts_read(
     State(state): State<Arc<AppState>>,
     caller: AuthenticatedAccount,
-) -> Json<StatusResponse> {
-    let mut store = state.alerts.lock().await;
-    if let Some(alerts) = store.get_mut(&caller.id()) {
-        for alert in alerts.iter_mut() {
-            alert.read = true;
-        }
+) -> Result<Json<StatusResponse>, ApiError> {
+    state
+        .notifications
+        .mark_all_read(caller.id())
+        .await
+        .map_err(map_account_error)?;
+    Ok(Json(StatusResponse { ok: true }))
+}
+
+// ------------------------------------------------------------ push devices
+
+#[derive(Debug, Serialize)]
+pub struct PushKeyResponse {
+    /// True when this deployment can send push notifications at all.
+    pub enabled: bool,
+    /// The VAPID public key, for `applicationServerKey`. Empty when disabled.
+    pub public_key: String,
+}
+
+/// The key a browser needs before it can subscribe.
+///
+/// Unauthenticated: it is a public key, and the client needs it to decide
+/// whether to offer the permission prompt at all.
+pub async fn push_key(State(state): State<Arc<AppState>>) -> Json<PushKeyResponse> {
+    Json(match &state.push {
+        Some(sender) => PushKeyResponse {
+            enabled: true,
+            public_key: sender.public_key().to_string(),
+        },
+        None => PushKeyResponse {
+            enabled: false,
+            public_key: String::new(),
+        },
+    })
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SubscribeRequest {
+    pub endpoint: String,
+    pub p256dh: String,
+    pub auth: String,
+}
+
+/// Register this device for notifications.
+pub async fn subscribe_push(
+    State(state): State<Arc<AppState>>,
+    caller: AuthenticatedAccount,
+    headers: HeaderMap,
+    Json(request): Json<SubscribeRequest>,
+) -> Result<Json<StatusResponse>, ApiError> {
+    if request.endpoint.trim().is_empty() {
+        return Err(ApiError::BadRequest("endpoint is required".to_string()));
     }
-    Json(StatusResponse { ok: true })
+    // Rejected here rather than at send time: a subscription that can never be
+    // encrypted to would sit in the table looking healthy and silently fail
+    // every push.
+    if !request.endpoint.starts_with("https://") {
+        return Err(ApiError::BadRequest(
+            "a push endpoint must be https".to_string(),
+        ));
+    }
+
+    let subscription = aureon_account::PushSubscription {
+        id: Uuid::new_v4(),
+        account_id: caller.id(),
+        endpoint: request.endpoint.trim().to_string(),
+        p256dh: request.p256dh.trim().to_string(),
+        auth: request.auth.trim().to_string(),
+        device_label: device_label(&headers),
+        created_at: chrono::Utc::now(),
+        last_sent_at: None,
+    };
+
+    // Encrypting a probe payload proves the keys work now, rather than
+    // discovering at the first alert that this device can never be reached.
+    aureon_notify::encrypt::encrypt(
+        &aureon_notify::SubscriptionKeys {
+            p256dh: subscription.p256dh.clone(),
+            auth: subscription.auth.clone(),
+        },
+        b"probe",
+    )
+    .map_err(|error| ApiError::BadRequest(format!("subscription keys are unusable: {error}")))?;
+
+    state
+        .notifications
+        .upsert_subscription(&subscription)
+        .await
+        .map_err(map_account_error)?;
+
+    Ok(Json(StatusResponse { ok: true }))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UnsubscribeRequest {
+    pub endpoint: String,
+}
+
+pub async fn unsubscribe_push(
+    State(state): State<Arc<AppState>>,
+    caller: AuthenticatedAccount,
+    Json(request): Json<UnsubscribeRequest>,
+) -> Result<Json<StatusResponse>, ApiError> {
+    // Scoped to the caller's own subscriptions, so an endpoint belonging to
+    // someone else cannot be removed by guessing it.
+    let owned = state
+        .notifications
+        .list_subscriptions(caller.id())
+        .await
+        .map_err(map_account_error)?
+        .into_iter()
+        .any(|subscription| subscription.endpoint == request.endpoint);
+
+    if !owned {
+        return Ok(Json(StatusResponse { ok: false }));
+    }
+
+    let ok = state
+        .notifications
+        .delete_subscription(&request.endpoint)
+        .await
+        .map_err(map_account_error)?;
+    Ok(Json(StatusResponse { ok }))
+}
+
+#[derive(Debug, Serialize)]
+pub struct PushDevicesResponse {
+    pub devices: Vec<aureon_account::PushSubscription>,
+}
+
+pub async fn list_push_devices(
+    State(state): State<Arc<AppState>>,
+    caller: AuthenticatedAccount,
+) -> Result<Json<PushDevicesResponse>, ApiError> {
+    let devices = state
+        .notifications
+        .list_subscriptions(caller.id())
+        .await
+        .map_err(map_account_error)?;
+    Ok(Json(PushDevicesResponse { devices }))
 }
 
 #[derive(Debug, Serialize)]

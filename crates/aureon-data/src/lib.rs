@@ -5,6 +5,7 @@ pub mod bootstrap;
 pub mod config;
 pub mod database;
 pub mod error;
+pub mod notifications;
 pub mod postgres;
 pub mod repository;
 pub mod strategies;
@@ -14,6 +15,7 @@ pub use bootstrap::seed_default_market_universe;
 pub use config::DatabaseConfig;
 pub use database::{connect, run_migrations};
 pub use error::{DataError, Result};
+pub use notifications::PostgresNotificationStore;
 pub use postgres::{
     PostgresAnalysisRunRepository, PostgresBacktestRunRepository, PostgresCandleRepository,
     PostgresEvaluationRunRepository, PostgresInstrumentRepository, PostgresPaperAccountRepository,

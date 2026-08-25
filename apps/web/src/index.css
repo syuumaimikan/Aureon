@@ -1506,3 +1506,11 @@ a.wire-item__headline:hover {
 .workspace__side-column > [hidden] {
   display: none !important;
 }
+
+.push-toggle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}

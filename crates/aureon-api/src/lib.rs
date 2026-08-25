@@ -27,16 +27,19 @@ pub mod ui;
 
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
-use aureon_account::{AccountStore, InMemoryAccountStore};
+use aureon_account::{
+    AccountStore, InMemoryAccountStore, InMemoryNotificationStore, NotificationStore,
+};
 use aureon_core::Timeframe;
 use aureon_data::{
     connect, run_migrations, seed_default_market_universe, DatabaseConfig, PostgresAccountStore,
-    PostgresStrategyStore,
+    PostgresNotificationStore, PostgresStrategyStore,
 };
 use aureon_market::{
     MarketDataService, MockMarketDataProvider, SymbolSearchProvider,
     YahooFinanceMarketDataProvider, YahooSymbolSearchProvider,
 };
+use aureon_notify::{PushSender, VapidKey};
 use aureon_paper_trading::DEFAULT_INITIAL_CASH;
 use aureon_strategy::{InMemoryStrategyStore, StrategyStore};
 use axum::Router;
@@ -118,27 +121,63 @@ pub async fn build_state(
         None
     };
 
-    // Accounts and bots persist only when there is a database. Without one
-    // they live in memory, which means a restart signs everyone out and takes
-    // their strategies with it -- worth saying out loud rather than leaving to
-    // be discovered.
-    let (account_store, strategy_store): (Arc<dyn AccountStore>, Arc<dyn StrategyStore>) =
-        match database_pool.as_ref() {
-            Some(pool) => (
-                Arc::new(PostgresAccountStore::new(pool.clone())),
-                Arc::new(PostgresStrategyStore::new(pool.clone())),
-            ),
-            None => {
-                tracing::warn!(
-                    "accounts and bots are stored in memory; a restart will sign every user \
-                     out and lose their strategies. Set ENABLE_DB_PERSISTENCE=true to keep them."
-                );
-                (
-                    Arc::new(InMemoryAccountStore::new()),
-                    Arc::new(InMemoryStrategyStore::new()),
-                )
+    // Accounts, bots and alerts persist only when there is a database. Without
+    // one they live in memory, which means a restart signs everyone out and
+    // takes their strategies with it -- worth saying out loud rather than
+    // leaving to be discovered.
+    #[allow(clippy::type_complexity)]
+    let (account_store, strategy_store, notification_store): (
+        Arc<dyn AccountStore>,
+        Arc<dyn StrategyStore>,
+        Arc<dyn NotificationStore>,
+    ) = match database_pool.as_ref() {
+        Some(pool) => (
+            Arc::new(PostgresAccountStore::new(pool.clone())),
+            Arc::new(PostgresStrategyStore::new(pool.clone())),
+            Arc::new(PostgresNotificationStore::new(pool.clone())),
+        ),
+        None => {
+            tracing::warn!(
+                "accounts, bots and alerts are stored in memory; a restart will sign every \
+                 user out and lose their strategies. Set ENABLE_DB_PERSISTENCE=true to keep them."
+            );
+            (
+                Arc::new(InMemoryAccountStore::new()),
+                Arc::new(InMemoryStrategyStore::new()),
+                Arc::new(InMemoryNotificationStore::new()),
+            )
+        }
+    };
+
+    // Push is optional. Without a key, alerts are still raised and still land
+    // in the inbox -- they simply do not reach a closed app. That is a
+    // degraded mode worth having, so a missing key is a notice rather than a
+    // startup failure.
+    let push = match config.vapid_private_key.as_deref() {
+        Some(private) => match VapidKey::from_private_b64(private, &config.vapid_subject) {
+            Ok(key) => {
+                tracing::info!(public_key = key.public_b64(), "web push enabled");
+                Some(Arc::new(PushSender::new(key)))
             }
-        };
+            Err(error) => {
+                // Configured but wrong is a mistake rather than a choice, so
+                // this one is loud.
+                tracing::error!(
+                    error = %error,
+                    "VAPID_PRIVATE_KEY is set but unusable; push is off"
+                );
+                None
+            }
+        },
+        None => {
+            tracing::info!(
+                "web push is off; alerts will be recorded but not delivered to closed apps. \
+                 Set VAPID_PRIVATE_KEY to enable it -- \
+                 `cargo run -p aureon-api --bin vapid-keygen` prints a fresh pair."
+            );
+            None
+        }
+    };
 
     Ok(AppState::new(AppStateConfig {
         environment: config.environment,
@@ -156,6 +195,8 @@ pub async fn build_state(
         model_root: config.model_root.clone(),
         account_store,
         strategy_store,
+        notification_store,
+        push,
     }))
 }
 

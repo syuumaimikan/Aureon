@@ -655,6 +655,7 @@ export const App: React.FC = () => {
               signedIn={user.account !== null}
               language={contentLanguage}
               labels={t.alerts}
+              pushLabels={t.push}
               locale={locale}
               onSelectSymbol={(symbol, assetClass, exchange) =>
                 setInstrument({

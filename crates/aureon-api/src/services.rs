@@ -602,12 +602,6 @@ pub struct AlertScanOutcome {
     pub raised: Vec<aureon_account::Alert>,
 }
 
-/// How many alerts are kept per account.
-///
-/// Enough to scroll a few days of activity without letting a volatile market
-/// grow the store without bound.
-const MAX_STORED_ALERTS: usize = 200;
-
 /// Check every instrument an account cares about and raise any alerts.
 ///
 /// Favourites and the AI watchlist are both swept, deduplicated, because a
@@ -717,10 +711,15 @@ pub async fn scan_account_alerts(
         };
 
         // Cooldowns are read from what this account has already been sent.
-        let existing = {
-            let store = state.alerts.lock().await;
-            store.get(&account.id).cloned().unwrap_or_default()
-        };
+        // Scoped to this symbol and the longest cooldown the settings allow,
+        // so the query stays small however long the inbox grows.
+        let window =
+            now - chrono::Duration::minutes(i64::from(settings.cooldown_minutes.max(1)) + 1);
+        let existing = state
+            .notifications
+            .recent_for(account.id, &reference.symbol, window)
+            .await
+            .unwrap_or_default();
         let last_for = |kind: AlertKind| -> Option<chrono::DateTime<Utc>> {
             existing
                 .iter()
@@ -735,14 +734,102 @@ pub async fn scan_account_alerts(
     }
 
     if !raised.is_empty() {
-        let mut store = state.alerts.lock().await;
-        let bucket = store.entry(account.id).or_default();
-        // Newest first, so the UI does not have to sort.
-        for alert in raised.iter().rev() {
-            bucket.insert(0, alert.clone());
+        // Recorded first, then pushed. The inbox is the source of truth; a
+        // push that failed is a missed notification, but a push for an alert
+        // that was never recorded is one the user cannot go back and read.
+        if let Err(error) = state.notifications.insert_alerts(&raised).await {
+            tracing::error!(error = %error, "failed to record raised alerts");
+            return AlertScanOutcome { scanned, raised };
         }
-        bucket.truncate(MAX_STORED_ALERTS);
+        deliver_push(state, account, &raised).await;
     }
 
     AlertScanOutcome { scanned, raised }
+}
+
+/// Push newly raised alerts to this account's registered devices.
+///
+/// Best effort by design. Every failure is logged and moved past: the alert is
+/// already in the inbox, and one dead device must not stop the others being
+/// notified. A subscription the push service reports as gone is deleted rather
+/// than retried — a retry loop against a dead endpoint is how a sender gets
+/// rate limited into failing for everyone.
+async fn deliver_push(
+    state: &AppState,
+    account: &aureon_account::Account,
+    alerts: &[aureon_account::Alert],
+) {
+    let Some(sender) = state.push.as_ref() else {
+        return;
+    };
+
+    let devices = match state.notifications.list_subscriptions(account.id).await {
+        Ok(devices) => devices,
+        Err(error) => {
+            tracing::warn!(error = %error, "could not read push subscriptions");
+            return;
+        }
+    };
+    if devices.is_empty() {
+        return;
+    }
+
+    let japanese = account.settings.language == "ja";
+
+    for alert in alerts {
+        let message = aureon_notify::PushMessage::new(
+            if japanese {
+                &alert.title_ja
+            } else {
+                &alert.title_en
+            },
+            if japanese {
+                &alert.body_ja
+            } else {
+                &alert.body_en
+            },
+        )
+        // One notification per symbol on the device: a symbol that moves
+        // repeatedly should replace its own notification, not stack ten.
+        .with_tag(alert.instrument.symbol.clone())
+        .with_url(format!(
+            "/?symbol={}&asset_class={}",
+            alert.instrument.symbol, alert.instrument.asset_class
+        ))
+        .with_urgency(aureon_notify::Urgency::High);
+
+        for device in &devices {
+            let subscription = aureon_notify::PushSubscription {
+                endpoint: device.endpoint.clone(),
+                p256dh: device.p256dh.clone(),
+                auth: device.auth.clone(),
+            };
+
+            match sender.send(&subscription, &message).await {
+                Ok(()) => {
+                    let _ = state
+                        .notifications
+                        .touch_subscription(&device.endpoint, Utc::now())
+                        .await;
+                }
+                Err(aureon_notify::NotifyError::Expired) => {
+                    tracing::info!(
+                        device = %device.device_label,
+                        "push subscription is gone; removing it"
+                    );
+                    let _ = state
+                        .notifications
+                        .delete_subscription(&device.endpoint)
+                        .await;
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        error = %error,
+                        device = %device.device_label,
+                        "push delivery failed"
+                    );
+                }
+            }
+        }
+    }
 }

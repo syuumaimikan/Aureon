@@ -36,6 +36,7 @@ pub mod appearance;
 pub mod credentials;
 pub mod error;
 pub mod model;
+pub mod notifications;
 pub mod service;
 pub mod session;
 
@@ -52,6 +53,7 @@ pub use model::{
     normalize_email, Account, AccountSettings, AlertSettings, InstrumentRef,
     DEFAULT_AI_WATCHLIST_LIMIT, MAX_AI_WATCHLIST_LIMIT, MAX_FAVORITES,
 };
+pub use notifications::{InMemoryNotificationStore, NotificationStore, PushSubscription};
 pub use service::{AccountService, AccountStore, InMemoryAccountStore, SignInResult};
 pub use session::{Session, SessionSummary, DEFAULT_SESSION_DAYS};
 

@@ -30,6 +30,7 @@ aureon-portfolio = { path = "../aureon-portfolio" }
 aureon-backtest = { path = "../aureon-backtest" }
 aureon-paper-trading = { path = "../aureon-paper-trading" }
 aureon-news = { path = "../aureon-news" }
+aureon-notify = { path = "../aureon-notify" }
 aureon-ml = { path = "../aureon-ml" }
 aureon-strategy = { path = "../aureon-strategy" }
 tokio.workspace = true
@@ -47,3 +48,7 @@ futures-util = "0.3"
 reqwest.workspace = true
 rust-embed = { version = "8", optional = true }
 mime_guess = { version = "2", optional = true }
+
+[[bin]]
+name = "vapid-keygen"
+path = "src/bin/vapid_keygen.rs"
