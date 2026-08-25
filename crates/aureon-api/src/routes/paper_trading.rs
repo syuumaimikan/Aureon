@@ -11,10 +11,11 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
+    auth::OptionalAccount,
     error::ApiError,
     security::{ensure_paper_trading_enabled, require_api_key},
     services::{
-        build_instrument, historical_request, load_candles, load_paper_account,
+        build_instrument, demo_book_for, historical_request, load_candles, load_paper_account,
         load_recent_paper_trade_runs, record_paper_trade_run, refresh_paper_account_marks,
         save_paper_account,
     },
@@ -61,19 +62,24 @@ pub struct PaperTradeHistoryResponse {
     pub runs: Vec<aureon_data::PaperTradeRunRecord>,
 }
 
-pub async fn get_state(State(state): State<Arc<AppState>>) -> Result<Json<PaperAccount>, ApiError> {
+pub async fn get_state(
+    State(state): State<Arc<AppState>>,
+    caller: OptionalAccount,
+) -> Result<Json<PaperAccount>, ApiError> {
     ensure_paper_trading_enabled(&state)?;
-    let account = refresh_paper_account_marks(&state).await?;
+    let account = refresh_paper_account_marks(&state, &demo_book_for(&state, &caller)).await?;
     Ok(Json(account))
 }
 
 pub async fn execute_signal(
     State(state): State<Arc<AppState>>,
+    caller: OptionalAccount,
     headers: HeaderMap,
     Json(payload): Json<ExecuteSignalRequest>,
 ) -> Result<Json<PaperTradingResponse>, ApiError> {
     ensure_paper_trading_enabled(&state)?;
     require_api_key(&headers, &state)?;
+    let book = demo_book_for(&state, &caller);
 
     let asset_class = payload
         .asset_class
@@ -87,7 +93,7 @@ pub async fn execute_signal(
     let request = historical_request(instrument.clone(), timeframe, payload.limit.unwrap_or(64))?;
     let (source, candles) = load_candles(&state, request).await?;
 
-    let mut account = load_paper_account(&state).await?;
+    let mut account = load_paper_account(&state, &book).await?;
     let decision = PaperTradingEngine::evaluate_signal(
         &mut account,
         instrument.clone(),
@@ -95,13 +101,13 @@ pub async fn execute_signal(
         payload.horizon_minutes.unwrap_or(60),
         state.trading_mode,
     );
-    save_paper_account(&state, &account).await?;
+    save_paper_account(&state, &book, &account).await?;
 
     record_paper_trade_run(
         &state,
         aureon_data::PaperTradeRunRecord {
             id: Uuid::new_v4(),
-            account_id: state.paper_account_id.to_string(),
+            account_id: book.clone(),
             instrument,
             timeframe: timeframe.to_string(),
             horizon_minutes: payload.horizon_minutes.unwrap_or(60) as i32,
@@ -136,11 +142,13 @@ pub async fn get_history(
 
 pub async fn reset_state(
     State(state): State<Arc<AppState>>,
+    caller: OptionalAccount,
     headers: HeaderMap,
     Json(payload): Json<ResetPaperAccountRequest>,
 ) -> Result<Json<ResetPaperAccountResponse>, ApiError> {
     ensure_paper_trading_enabled(&state)?;
     require_api_key(&headers, &state)?;
+    let book = demo_book_for(&state, &caller);
 
     // The constant, not a second copy of the number: a reset that produced
     // a different starting balance from a fresh account would make every
@@ -153,7 +161,7 @@ pub async fn reset_state(
     }
 
     let account = PaperAccount::new(initial_cash);
-    save_paper_account(&state, &account).await?;
+    save_paper_account(&state, &book, &account).await?;
 
     Ok(Json(ResetPaperAccountResponse {
         status: "reset",

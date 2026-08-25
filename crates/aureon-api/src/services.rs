@@ -24,7 +24,7 @@ use tracing::info;
 use tracing::warn;
 use uuid::Uuid;
 
-use crate::{error::ApiError, state::AppState};
+use crate::{auth::OptionalAccount, error::ApiError, state::AppState};
 
 pub fn build_instrument(
     symbol: &str,
@@ -268,26 +268,56 @@ pub async fn sync_candles_to_database(
     Ok(())
 }
 
-pub async fn load_paper_account(state: &AppState) -> Result<PaperAccount, ApiError> {
+/// Which demo book a caller's trades belong to.
+///
+/// One book per account. Before this, every signed-in user shared a single
+/// demo balance — one person's practice trade moved everybody else's equity
+/// curve, and a "demo and live are separate" guarantee is worth little if
+/// demo is not even separate per person.
+///
+/// Anonymous callers share the deployment-wide book. That is deliberate: it
+/// is the one someone gets by opening the app without signing in, and it has
+/// to persist across their reloads to be worth anything.
+pub fn demo_book_id(state: &AppState, owner: Option<Uuid>) -> String {
+    match owner {
+        Some(id) => id.to_string(),
+        None => state.paper_account_id.to_string(),
+    }
+}
+
+/// The book for a route that takes an optional caller.
+pub fn demo_book_for(state: &AppState, caller: &OptionalAccount) -> String {
+    demo_book_id(state, caller.0.as_ref().map(|account| account.id()))
+}
+
+pub async fn load_paper_account(state: &AppState, book: &str) -> Result<PaperAccount, ApiError> {
     if let Some(pool) = state.database_pool.as_ref() {
         let repository = PostgresPaperAccountRepository::new(pool.clone());
-        match repository.load(state.paper_account_id).await {
+        match repository.load(book).await {
             Ok(Some(account)) => return Ok(account),
-            Ok(None) => {}
+            // No stored book yet: a fresh one, not the shared in-memory book,
+            // which would hand a new user somebody else's positions.
+            Ok(None) => return Ok(PaperAccount::default()),
             Err(error) => warn!(error = %error, "failed to load paper account from postgres"),
         }
     }
 
+    // Without a database there is only one book to hand out.
     Ok(state.paper_account.lock().await.clone())
 }
 
-pub async fn save_paper_account(state: &AppState, account: &PaperAccount) -> Result<(), ApiError> {
+pub async fn save_paper_account(
+    state: &AppState,
+    book: &str,
+    account: &PaperAccount,
+) -> Result<(), ApiError> {
     if let Some(pool) = state.database_pool.as_ref() {
         let repository = PostgresPaperAccountRepository::new(pool.clone());
         repository
-            .save(state.paper_account_id, account)
+            .save(book, account)
             .await
             .map_err(|error| ApiError::InternalMessage(error.to_string()))?;
+        return Ok(());
     }
 
     let mut guard = state.paper_account.lock().await;
@@ -299,8 +329,11 @@ pub async fn save_paper_account(state: &AppState, account: &PaperAccount) -> Res
 ///
 /// Each position is quoted independently and a failed quote leaves that
 /// position on its previous mark rather than failing the whole refresh.
-pub async fn refresh_paper_account_marks(state: &AppState) -> Result<PaperAccount, ApiError> {
-    let mut account = load_paper_account(state).await?;
+pub async fn refresh_paper_account_marks(
+    state: &AppState,
+    book: &str,
+) -> Result<PaperAccount, ApiError> {
+    let mut account = load_paper_account(state, book).await?;
     if account.positions.is_empty() {
         return Ok(account);
     }
@@ -349,7 +382,7 @@ pub async fn refresh_paper_account_marks(state: &AppState) -> Result<PaperAccoun
     }
 
     PaperTradingEngine::mark_to_market(&mut account, &prices);
-    save_paper_account(state, &account).await?;
+    save_paper_account(state, book, &account).await?;
     Ok(account)
 }
 

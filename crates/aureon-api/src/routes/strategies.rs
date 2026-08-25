@@ -30,8 +30,8 @@ use crate::{
     error::ApiError,
     security::{ensure_paper_trading_enabled, require_api_key},
     services::{
-        build_instrument, historical_request, load_candles, load_news_briefing, load_paper_account,
-        load_quote, save_paper_account,
+        build_instrument, demo_book_for, historical_request, load_candles, load_news_briefing,
+        load_paper_account, load_quote, price_in_base, save_paper_account,
     },
     state::AppState,
 };
@@ -195,16 +195,22 @@ pub async fn evaluate_strategy(
     Query(query): Query<EvaluateQuery>,
 ) -> Result<Json<EvaluateResponse>, ApiError> {
     let strategy = lookup(&state, caller.as_ref(), &id).await?;
-    let response = evaluate_inner(&state, &strategy, query.symbol.as_deref()).await?;
+    let book = match &caller {
+        Some(account) => account.id().to_string(),
+        None => state.paper_account_id.to_string(),
+    };
+    let response = evaluate_inner(&state, &strategy, query.symbol.as_deref(), &book).await?;
     Ok(Json(response))
 }
 
 /// Dry-run a strategy supplied in the request, without saving it first.
 pub async fn evaluate_draft(
     State(state): State<Arc<AppState>>,
+    caller: OptionalAccount,
     Json(strategy): Json<Strategy>,
 ) -> Result<Json<EvaluateResponse>, ApiError> {
-    let response = evaluate_inner(&state, &strategy, None).await?;
+    let book = demo_book_for(&state, &caller);
+    let response = evaluate_inner(&state, &strategy, None, &book).await?;
     Ok(Json(response))
 }
 
@@ -236,7 +242,13 @@ pub async fn execute_strategy(
         ));
     }
 
-    let evaluation = evaluate_inner(&state, &strategy, query.symbol.as_deref()).await?;
+    let evaluation = evaluate_inner(
+        &state,
+        &strategy,
+        query.symbol.as_deref(),
+        &caller.id().to_string(),
+    )
+    .await?;
 
     let Some(intent) = evaluation.decision.order else {
         return Ok(Json(ExecuteResponse {
@@ -248,7 +260,14 @@ pub async fn execute_strategy(
     };
 
     let instrument = resolve_instrument(&strategy, query.symbol.as_deref())?;
-    let mut account = load_paper_account(&state).await?;
+    // A bot trades the book of the account that owns it, never a shared one.
+    let book = caller.id().to_string();
+    let mut account = load_paper_account(&state, &book).await?;
+
+    // `evaluation.price` is already in the account's currency -- converted in
+    // `evaluate_inner`, before the rules sized anything against it. Converting
+    // again here would multiply by the rate twice.
+    let mark_price = evaluation.price;
 
     let result = PaperTradingEngine::place_order(
         &mut account,
@@ -258,7 +277,7 @@ pub async fn execute_strategy(
             order_type: aureon_core::OrderType::Market,
             quantity: Some(intent.quantity),
             notional: None,
-            mark_price: evaluation.price,
+            mark_price,
             // Recorded as an automated fill so the trade log separates bot
             // activity from the user's own clicks.
             source: OrderSource::AiSignal,
@@ -268,7 +287,7 @@ pub async fn execute_strategy(
 
     match result {
         Ok(receipt) => {
-            save_paper_account(&state, &account).await?;
+            save_paper_account(&state, &book, &account).await?;
             Ok(Json(ExecuteResponse {
                 evaluation,
                 order: Some(receipt.order),
@@ -303,7 +322,7 @@ async fn lookup(
         .ok_or_else(|| ApiError::BadRequest(format!("no strategy with id {id}")))
 }
 
-fn resolve_instrument(
+pub(crate) fn resolve_instrument(
     strategy: &Strategy,
     symbol: Option<&str>,
 ) -> Result<aureon_core::InstrumentId, ApiError> {
@@ -330,10 +349,14 @@ fn resolve_instrument(
     build_instrument(&entry.symbol, asset_class, entry.exchange.as_deref())
 }
 
-async fn evaluate_inner(
+/// `book` is which demo book to read the current position from. A bot's
+/// decision depends on what is already held, so evaluating against the wrong
+/// book would answer a question nobody asked.
+pub(crate) async fn evaluate_inner(
     state: &Arc<AppState>,
     strategy: &Strategy,
     symbol: Option<&str>,
+    book: &str,
 ) -> Result<EvaluateResponse, ApiError> {
     let instrument = resolve_instrument(strategy, symbol)?;
     let timeframe: Timeframe = strategy.timeframe;
@@ -352,7 +375,7 @@ async fn evaluate_inner(
         )));
     }
 
-    let price = load_quote(state, instrument.clone())
+    let quoted_price = load_quote(state, instrument.clone())
         .await
         .ok()
         .map(|(_, quote)| decimal_to_f64(&quote.last_price))
@@ -363,6 +386,18 @@ async fn evaluate_inner(
                 .map(|candle| decimal_to_f64(&candle.close))
                 .unwrap_or(0.0)
         });
+
+    // Converted before the rules see it, because sizing divides the account's
+    // equity by this number. A JPY book against a USD price sizes a ¥50,000
+    // order as 161 shares of a $310 stock -- about ¥8m of stock, ordered by a
+    // bot, with nobody watching. The comparison indicators make against price
+    // would be equally meaningless.
+    let account = load_paper_account(state, book).await?;
+    let base: aureon_core::Currency = account
+        .base_currency
+        .parse()
+        .map_err(ApiError::InternalMessage)?;
+    let (price, _, _) = price_in_base(state, &instrument, quoted_price, base).await?;
 
     // The AI view the rules can consult.
     let horizon_minutes = (timeframe.bar_duration().num_minutes().max(1) as u32) * 5;
@@ -387,7 +422,6 @@ async fn evaluate_inner(
         .bias
         .into();
 
-    let account = load_paper_account(state).await?;
     let position = account
         .position(&instrument.symbol)
         .map(|position| PositionSnapshot {

@@ -13,6 +13,7 @@
 use async_trait::async_trait;
 use aureon_strategy::{
     plugin::{InstallPlan, InstalledPlugin, PluginManifest},
+    session::{DemoMode, DemoSession},
     store::{installed_record, Result, StoreError, StrategyStore},
     Strategy,
 };
@@ -216,5 +217,90 @@ impl StrategyStore for PostgresStrategyStore {
 
         tx.commit().await.map_err(backend)?;
         Ok(strategies.rows_affected() as usize)
+    }
+
+    async fn demo_session(&self, account_id: Uuid) -> Result<Option<DemoSession>> {
+        let Some(row) = sqlx::query(
+            "SELECT target_amount, target_date, mode, starting_equity, bot_ids, started_at              FROM account_demo_sessions WHERE account_id = $1",
+        )
+        .bind(account_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(backend)?
+        else {
+            return Ok(None);
+        };
+
+        // An unreadable mode falls back to manual rather than failing the
+        // read. The safe reading of a value this build does not understand is
+        // "do not trade by yourself" -- refusing to load the session at all
+        // would instead hide the user's target from them.
+        let mode = row
+            .get::<String, _>("mode")
+            .parse()
+            .unwrap_or(DemoMode::Manual);
+
+        Ok(Some(DemoSession {
+            target_amount: row.get("target_amount"),
+            target_date: row.get("target_date"),
+            mode,
+            starting_equity: row.get("starting_equity"),
+            started_at: row.get("started_at"),
+            bot_ids: row.get::<Json<Vec<String>>, _>("bot_ids").0,
+        }))
+    }
+
+    async fn save_demo_session(&self, account_id: Uuid, session: &DemoSession) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO account_demo_sessions              (account_id, target_amount, target_date, mode, starting_equity, bot_ids,               started_at, updated_at)              VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())              ON CONFLICT (account_id) DO UPDATE SET                target_amount = EXCLUDED.target_amount,                target_date = EXCLUDED.target_date,                mode = EXCLUDED.mode,                starting_equity = EXCLUDED.starting_equity,                bot_ids = EXCLUDED.bot_ids,                started_at = EXCLUDED.started_at,                updated_at = NOW()",
+        )
+        .bind(account_id)
+        .bind(session.target_amount)
+        .bind(session.target_date)
+        .bind(session.mode.as_str())
+        .bind(session.starting_equity)
+        .bind(Json(&session.bot_ids))
+        .bind(session.started_at)
+        .execute(&self.pool)
+        .await
+        .map_err(backend)?;
+        Ok(())
+    }
+
+    async fn clear_demo_session(&self, account_id: Uuid) -> Result<bool> {
+        let done = sqlx::query("DELETE FROM account_demo_sessions WHERE account_id = $1")
+            .bind(account_id)
+            .execute(&self.pool)
+            .await
+            .map_err(backend)?;
+        Ok(done.rows_affected() > 0)
+    }
+
+    async fn auto_demo_sessions(&self) -> Result<Vec<(Uuid, DemoSession)>> {
+        // Filtered in the query, not afterwards: a manual run must never
+        // reach a code path that could place an order.
+        let rows = sqlx::query(
+            "SELECT account_id, target_amount, target_date, starting_equity, bot_ids,                     started_at              FROM account_demo_sessions WHERE mode = 'auto'",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(backend)?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                (
+                    row.get::<Uuid, _>("account_id"),
+                    DemoSession {
+                        target_amount: row.get("target_amount"),
+                        target_date: row.get("target_date"),
+                        mode: DemoMode::Auto,
+                        starting_equity: row.get("starting_equity"),
+                        started_at: row.get("started_at"),
+                        bot_ids: row.get::<Json<Vec<String>>, _>("bot_ids").0,
+                    },
+                )
+            })
+            .collect())
     }
 }

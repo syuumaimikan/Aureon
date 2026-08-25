@@ -27,6 +27,7 @@ pub mod indicator;
 pub mod plugin;
 pub mod presets;
 pub mod rules;
+pub mod session;
 pub mod store;
 
 pub use engine::{
@@ -45,6 +46,9 @@ pub use plugin::{
 pub use rules::{
     Action, Condition, CrossDirection, Rule, Sizing, Strategy, StrategyGuards, StrategyInstrument,
     StrategyIssue,
+};
+pub use session::{
+    default_target_date, DemoMode, DemoProgress, DemoSession, MAX_HORIZON_DAYS, MIN_HORIZON_DAYS,
 };
 pub use store::{InMemoryStrategyStore, StoreError, StrategyStore};
 

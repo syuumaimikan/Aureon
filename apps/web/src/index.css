@@ -2134,3 +2134,96 @@ a.wire-item__headline:hover {
     padding-bottom: 68px;
   }
 }
+
+/* --------------------------------------------------------- demo run setup */
+
+.demo-setup {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 32px 16px;
+}
+
+.demo-setup__card {
+  width: 100%;
+  max-width: 460px;
+}
+
+.demo-setup__balance {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised, rgba(255, 255, 255, 0.03));
+}
+
+.demo-setup__balance strong {
+  font-size: 18px;
+}
+
+.chip-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: -4px 0 8px;
+}
+
+/* ---------------------------------------------------------- demo run bar */
+
+.demo-status {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.demo-status__figures {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.demo-status__bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.demo-status__bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  /* Animated so a fill that moves the bar is noticeable without being a
+     distraction while a chart is being read. */
+  transition: width 400ms ease;
+}
+
+.demo-status__controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 720px) {
+  .demo-status__figures {
+    gap: 10px;
+    font-size: 12px;
+  }
+
+  .demo-setup {
+    padding: 16px 10px 68px;
+  }
+}

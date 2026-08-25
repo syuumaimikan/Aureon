@@ -17,6 +17,7 @@
 //! ```
 
 pub mod auth;
+pub mod autotrader;
 pub mod config;
 pub mod error;
 pub mod routes;
@@ -272,6 +273,18 @@ pub fn router(state: Arc<AppState>) -> Router {
         .layer(TraceLayer::new_for_http())
 }
 
+/// How often the auto-trading loop runs, from the environment.
+///
+/// Clamped by the loop itself, so an operator cannot configure a bot that
+/// trades every second — that is a way to pay spread quickly rather than a
+/// way to trade, and it would hammer a rate-limited upstream.
+fn auto_trade_interval() -> u64 {
+    std::env::var("AUREON_AUTO_TRADE_INTERVAL_SECONDS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(autotrader::DEFAULT_INTERVAL_SECONDS)
+}
+
 /// Start the background market-data sync loop, if it is enabled.
 pub fn spawn_auto_sync(state: Arc<AppState>, config: &ServerConfig) {
     if !config.auto_sync_enabled {
@@ -327,6 +340,8 @@ impl ServerHandle {
             .await
             .map_err(|error| std::io::Error::other(error.to_string()))?;
         spawn_auto_sync(state.clone(), &config);
+        autotrader::spawn(state.clone(), auto_trade_interval());
+        autotrader::spawn(state.clone(), auto_trade_interval());
 
         let requested: SocketAddr =
             format!("{}:{}", config.host, config.port)
@@ -405,6 +420,7 @@ impl Drop for ServerHandle {
 pub async fn serve(config: ServerConfig) -> Result<(), Box<dyn std::error::Error>> {
     let state = build_state(&config).await?;
     spawn_auto_sync(state.clone(), &config);
+    autotrader::spawn(state.clone(), auto_trade_interval());
 
     let market_data_provider_name = state.market_data.provider_name();
     let app = router(state);

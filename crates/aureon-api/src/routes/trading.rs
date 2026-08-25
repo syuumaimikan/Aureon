@@ -22,10 +22,11 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    auth::OptionalAccount,
     error::ApiError,
     security::{ensure_paper_trading_enabled, require_api_key},
     services::{
-        build_instrument, load_paper_account, load_quote, price_in_base,
+        build_instrument, demo_book_for, load_paper_account, load_quote, price_in_base,
         refresh_paper_account_marks, save_paper_account,
     },
     state::AppState,
@@ -128,14 +129,16 @@ pub async fn get_trading_mode(State(state): State<Arc<AppState>>) -> Json<Tradin
 
 pub async fn get_account(
     State(state): State<Arc<AppState>>,
+    caller: OptionalAccount,
     Query(query): Query<AccountQuery>,
 ) -> Result<Json<PaperAccount>, ApiError> {
     ensure_paper_trading_enabled(&state)?;
+    let book = demo_book_for(&state, &caller);
 
     let account = if query.refresh.unwrap_or(true) {
-        refresh_paper_account_marks(&state).await?
+        refresh_paper_account_marks(&state, &book).await?
     } else {
-        load_paper_account(&state).await?
+        load_paper_account(&state, &book).await?
     };
 
     Ok(Json(account))
@@ -143,11 +146,13 @@ pub async fn get_account(
 
 pub async fn place_order(
     State(state): State<Arc<AppState>>,
+    caller: OptionalAccount,
     headers: HeaderMap,
     Json(payload): Json<PlaceOrderRequest>,
 ) -> Result<Json<PlaceOrderResponse>, ApiError> {
     ensure_paper_trading_enabled(&state)?;
     require_api_key(&headers, &state)?;
+    let book = demo_book_for(&state, &caller);
 
     let mode = resolve_mode(&state, payload.mode.as_deref())?;
     let asset_class = payload
@@ -182,7 +187,7 @@ pub async fn place_order(
     }
 
     let instrument_for_status = instrument.clone();
-    let mut account = load_paper_account(&state).await?;
+    let mut account = load_paper_account(&state, &book).await?;
 
     // The engine is single-currency by construction: everything it touches is
     // already in the account's currency. This is the boundary that makes that
@@ -211,7 +216,7 @@ pub async fn place_order(
     )
     .map_err(map_trading_error)?;
 
-    save_paper_account(&state, &account).await?;
+    save_paper_account(&state, &book, &account).await?;
 
     let (market_open, warning_en, warning_ja) = closed_market_warning(&instrument_for_status);
 
@@ -234,11 +239,13 @@ pub async fn place_order(
 
 pub async fn close_position(
     State(state): State<Arc<AppState>>,
+    caller: OptionalAccount,
     headers: HeaderMap,
     Json(payload): Json<ClosePositionRequest>,
 ) -> Result<Json<PlaceOrderResponse>, ApiError> {
     ensure_paper_trading_enabled(&state)?;
     require_api_key(&headers, &state)?;
+    let book = demo_book_for(&state, &caller);
 
     let mode = resolve_mode(&state, payload.mode.as_deref())?;
     let asset_class = payload
@@ -257,7 +264,7 @@ pub async fn close_position(
     }
 
     let instrument_for_status = instrument.clone();
-    let mut account = load_paper_account(&state).await?;
+    let mut account = load_paper_account(&state, &book).await?;
 
     // Converted for the same reason the opening fill is: the position was
     // booked in the account's currency, so closing it against the raw quote
@@ -278,7 +285,7 @@ pub async fn close_position(
     )
     .map_err(map_trading_error)?;
 
-    save_paper_account(&state, &account).await?;
+    save_paper_account(&state, &book, &account).await?;
 
     let (market_open, warning_en, warning_ja) = closed_market_warning(&instrument_for_status);
 

@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::plugin::{InstallPlan, InstalledPlugin, PluginManifest};
 use crate::rules::Strategy;
+use crate::session::DemoSession;
 
 /// Why a strategy or plugin operation failed.
 #[derive(Debug, thiserror::Error)]
@@ -56,6 +57,23 @@ pub trait StrategyStore: Send + Sync {
     ) -> Result<InstalledPlugin>;
     /// Remove a plugin and every strategy it installed.
     async fn uninstall_plugin(&self, account_id: Uuid, plugin_id: &str) -> Result<usize>;
+
+    /// The account's current demo run, if it has started one.
+    async fn demo_session(&self, account_id: Uuid) -> Result<Option<DemoSession>>;
+
+    /// Start or replace the demo run. One per account: "your current target"
+    /// has to be a question with one answer.
+    async fn save_demo_session(&self, account_id: Uuid, session: &DemoSession) -> Result<()>;
+
+    /// End the run, so the setup screen asks again.
+    async fn clear_demo_session(&self, account_id: Uuid) -> Result<bool>;
+
+    /// Every run currently in auto mode, with the account that owns it.
+    ///
+    /// The background trader's whole input. Scoped to auto sessions in the
+    /// query rather than filtered afterwards, so a manual run is never even
+    /// loaded into a code path that could place an order.
+    async fn auto_demo_sessions(&self) -> Result<Vec<(Uuid, DemoSession)>>;
 }
 
 /// Bots held in memory, lost on restart.
@@ -66,6 +84,7 @@ pub trait StrategyStore: Send + Sync {
 pub struct InMemoryStrategyStore {
     strategies: RwLock<HashMap<(Uuid, String), Strategy>>,
     plugins: Mutex<HashMap<(Uuid, String), InstalledPlugin>>,
+    sessions: Mutex<HashMap<Uuid, DemoSession>>,
 }
 
 impl InMemoryStrategyStore {
@@ -155,6 +174,43 @@ impl StrategyStore for InMemoryStrategyStore {
             }
         }
         Ok(removed)
+    }
+
+    async fn demo_session(&self, account_id: Uuid) -> Result<Option<DemoSession>> {
+        Ok(self
+            .sessions
+            .lock()
+            .map_err(poisoned)?
+            .get(&account_id)
+            .cloned())
+    }
+
+    async fn save_demo_session(&self, account_id: Uuid, session: &DemoSession) -> Result<()> {
+        self.sessions
+            .lock()
+            .map_err(poisoned)?
+            .insert(account_id, session.clone());
+        Ok(())
+    }
+
+    async fn clear_demo_session(&self, account_id: Uuid) -> Result<bool> {
+        Ok(self
+            .sessions
+            .lock()
+            .map_err(poisoned)?
+            .remove(&account_id)
+            .is_some())
+    }
+
+    async fn auto_demo_sessions(&self) -> Result<Vec<(Uuid, DemoSession)>> {
+        Ok(self
+            .sessions
+            .lock()
+            .map_err(poisoned)?
+            .iter()
+            .filter(|(_, session)| session.mode.is_auto())
+            .map(|(account, session)| (*account, session.clone()))
+            .collect())
     }
 }
 

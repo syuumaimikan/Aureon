@@ -16,9 +16,10 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    auth::OptionalAccount,
     error::ApiError,
     security::require_api_key,
-    services::{historical_request, load_candles, load_paper_account},
+    services::{demo_book_for, historical_request, load_candles, load_paper_account},
     state::AppState,
 };
 
@@ -74,6 +75,7 @@ pub struct ProjectionResponse {
 /// Project the current account forward.
 pub async fn project_portfolio(
     State(state): State<Arc<AppState>>,
+    caller: OptionalAccount,
     axum::extract::Query(query): axum::extract::Query<ProjectionQuery>,
 ) -> Result<Json<ProjectionResponse>, ApiError> {
     let horizon_days = query.years * 365 + query.months * 30 + query.days;
@@ -84,7 +86,7 @@ pub async fn project_portfolio(
         ));
     }
 
-    let account = load_paper_account(&state).await?;
+    let account = load_paper_account(&state, &demo_book_for(&state, &caller)).await?;
     let (holdings, estimates) = estimate_holdings(&state, &account).await?;
 
     let request = ProjectionRequest {
@@ -141,6 +143,7 @@ pub struct GoalResponse {
 /// Assess a goal against the current account and produce its plan.
 pub async fn assess_goal(
     State(state): State<Arc<AppState>>,
+    caller: OptionalAccount,
     Json(goal): Json<FinancialGoal>,
 ) -> Result<Json<GoalResponse>, ApiError> {
     if goal.target_amount <= 0.0 {
@@ -149,7 +152,7 @@ pub async fn assess_goal(
         ));
     }
 
-    let account = load_paper_account(&state).await?;
+    let account = load_paper_account(&state, &demo_book_for(&state, &caller)).await?;
     let assessment = GoalPlanner::assess(&goal, account.total_equity, Utc::now());
     let plan = GoalPlanner::plan(&goal, &assessment);
 
@@ -197,6 +200,7 @@ pub async fn list_goals(State(state): State<Arc<AppState>>) -> Json<GoalListResp
 
 pub async fn save_goal(
     State(state): State<Arc<AppState>>,
+    caller: OptionalAccount,
     headers: HeaderMap,
     Json(goal): Json<FinancialGoal>,
 ) -> Result<Json<GoalResponse>, ApiError> {
@@ -217,7 +221,7 @@ pub async fn save_goal(
         .await
         .insert(goal.id.clone(), goal.clone());
 
-    assess_goal(State(state), Json(goal)).await
+    assess_goal(State(state), caller, Json(goal)).await
 }
 
 // ------------------------------------------------------------------ helpers

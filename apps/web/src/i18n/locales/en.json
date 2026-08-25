@@ -647,5 +647,36 @@
   "community": {
     "title": "Community",
     "notBuilt": "The community screen is not built yet. It is in the top bar because it is planned, not because it is hidden behind something — there is nothing here to find."
+  },
+  "demoSetup": {
+    "title": "Set a target for this run",
+    "intro": "Demo trading starts with ¥1,000,000. Pick what you want the book to be worth and by when — every figure on the demo screen is then measured against that, rather than against nothing in particular.",
+    "startingBalance": "Starting balance",
+    "targetAmount": "Target amount",
+    "targetDate": "Target date",
+    "start": "Start the run",
+    "starting": "Starting…",
+    "signInRequired": "Sign in to start a demo run. The target and the book are stored against your account.",
+    "presets": "Common targets",
+    "impliedReturn": "That asks for a daily return of",
+    "impliedReturnHint": "Shown while you choose, because \"double it by March\" and \"0.9% a day, every day\" are the same statement and only one of them sounds hard.",
+    "ambitious": "That is a very large daily return to sustain. It is allowed — this is practice money — but it is worth knowing what the target is really asking for before the run starts."
+  },
+  "demoStatus": {
+    "target": "Target",
+    "equity": "Equity",
+    "daysLeft": "Days left",
+    "onTrack": "On track",
+    "behind": "Behind",
+    "met": "Target met",
+    "expired": "Deadline passed",
+    "needsDaily": "needs/day",
+    "manual": "Manual",
+    "auto": "Auto",
+    "autoHint": "Your bots place orders on their own. The risk engine can still refuse one.",
+    "manualHint": "You place every order. Bots are still evaluated but nothing fills without a click.",
+    "endRun": "End run",
+    "confirmEnd": "End this run? The target is cleared and you will be asked to set a new one.",
+    "switching": "…"
   }
 }

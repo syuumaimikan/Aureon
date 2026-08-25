@@ -6,6 +6,12 @@ import { AuthPanel } from "./components/account/AuthPanel";
 import { AccountMenu } from "./components/workspace/AccountMenu";
 import { SceneNav, type Scene } from "./components/workspace/SceneNav";
 import { MyPageScene, type Book } from "./scenes/MyPageScene";
+import { DemoSetup } from "./components/workspace/DemoSetup";
+import { DemoStatusBar } from "./components/workspace/DemoStatusBar";
+import {
+  fetchDemoSession,
+  type DemoSessionResponse,
+} from "./services/demo";
 import { AiInsightPanel } from "./components/workspace/AiInsightPanel";
 import { BacktestPanel } from "./components/workspace/BacktestPanel";
 import { BotPanel } from "./components/workspace/BotPanel";
@@ -142,6 +148,10 @@ export const App: React.FC = () => {
   const [myPageSection, setMyPageSection] = useState<"assets" | "appearance">(
     "assets",
   );
+  // The demo run. `null` while it is still being fetched; a loaded response
+  // whose `session` is null is the state that shows the setup screen, and is
+  // a normal state rather than an error.
+  const [demo, setDemo] = useState<DemoSessionResponse | null>(null);
 
   const [forecast, setForecast] = useState<ForecastResponse | null>(null);
   const [briefing, setBriefing] = useState<NewsBriefing | null>(null);
@@ -301,6 +311,26 @@ export const App: React.FC = () => {
   useEffect(() => {
     fetchModels(instrument.symbol, timeframe).then(setModels).catch(() => {});
   }, [instrument.symbol, timeframe]);
+
+  // Reloaded whenever the account changes, because the run belongs to the
+  // account rather than to the browser.
+  useEffect(() => {
+    if (!user.account) {
+      setDemo(null);
+      return;
+    }
+    let cancelled = false;
+    fetchDemoSession()
+      .then((response) => {
+        if (!cancelled) setDemo(response);
+      })
+      .catch(() => {
+        if (!cancelled) setDemo(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user.account]);
 
   useEffect(() => {
     fetchTradingMode()
@@ -531,8 +561,31 @@ export const App: React.FC = () => {
           separate scenes so that everything *below* the chart -- the
           balance, the positions, the order ticket -- can never be
           mistaken for the other book's. */}
-      {scene === "demo" || scene === "live" ? (
+      {/* Entering the demo scene without a target shows the setup screen
+          instead of the workspace. Everything on the demo screen is measured
+          against the target, so there is nothing meaningful to show until
+          there is one. */}
+      {scene === "demo" && user.account && demo && !demo.session ? (
+        <DemoSetup
+          startingEquity={demo.current_equity}
+          baseCurrency={demo.base_currency}
+          locale={locale}
+          signedIn={user.account !== null}
+          labels={t.demoSetup}
+          onStarted={setDemo}
+        />
+      ) : scene === "demo" || scene === "live" ? (
         <>
+        {scene === "demo" && demo?.session && demo.progress && (
+          <DemoStatusBar
+            session={demo.session}
+            progress={demo.progress}
+            baseCurrency={demo.base_currency}
+            locale={locale}
+            labels={t.demoStatus}
+            onChanged={setDemo}
+          />
+        )}
         <div className="ticker-strip">
           {WATCHLIST.map((item) => {
             const quote = quotes[item.symbol.toUpperCase()];

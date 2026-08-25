@@ -3,6 +3,7 @@ pub mod analysis;
 pub mod backtest;
 pub mod calendar;
 pub mod dashboard;
+pub mod demo;
 pub mod exchanges;
 pub mod forecast;
 pub mod goals;
@@ -158,6 +159,11 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
         .route("/api/v1/plugins/review", post(plugins::review_plugin))
         .route("/api/v1/plugins/export", post(plugins::export_plugin))
         .route("/api/v1/plugins/:id", delete(plugins::uninstall_plugin))
+        // The demo run: the user's target, and whether a bot is trading it.
+        .route("/api/v1/demo/session", get(demo::get_session))
+        .route("/api/v1/demo/session", post(demo::start_session))
+        .route("/api/v1/demo/session", delete(demo::end_session))
+        .route("/api/v1/demo/mode", put(demo::set_mode))
         // Exchange connections: read-only API keys, and syncing from them.
         .route("/api/v1/exchanges", get(exchanges::list_venues))
         .route(
