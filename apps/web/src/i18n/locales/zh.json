@@ -13,7 +13,9 @@
     "streamDown": "正在重新连接实时行情…",
     "legendReal": "实际价格",
     "legendMedian": "AI 最可能路径",
-    "legendBand": "合理区间（90%）"
+    "legendBand": "较宽区间（90%）",
+    "legendBandInner": "较可能区间（50%）",
+    "legendScenarios": "乐观／基准／悲观的走势"
   },
   "symbolSearch": {
     "placeholder": "搜索日股、美股、ETF 或加密货币…",

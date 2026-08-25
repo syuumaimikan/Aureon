@@ -13,7 +13,9 @@
     "streamDown": "실시간 시세에 다시 연결하는 중…",
     "legendReal": "실제 가격",
     "legendMedian": "AI 최유력 경로",
-    "legendBand": "현실적 범위 (90%)"
+    "legendBand": "넓은 예상 범위(90%)",
+    "legendBandInner": "가능성 높은 범위(50%)",
+    "legendScenarios": "상승／예상대로／하락 경로"
   },
   "symbolSearch": {
     "placeholder": "일본·미국 주식, ETF, 암호화폐 검색…",

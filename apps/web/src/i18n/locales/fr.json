@@ -13,7 +13,9 @@
     "streamDown": "Reconnexion aux cours en direct…",
     "legendReal": "Prix réel",
     "legendMedian": "Trajectoire la plus probable de l'IA",
-    "legendBand": "Fourchette réaliste (90 %)"
+    "legendBand": "Fourchette large (90 %)",
+    "legendBandInner": "Fourchette probable (50 %)",
+    "legendScenarios": "Si ça va bien / comme prévu / mal"
   },
   "symbolSearch": {
     "placeholder": "Rechercher une action japonaise ou américaine, un ETF, une crypto…",

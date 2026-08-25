@@ -13,7 +13,9 @@
     "streamDown": "リアルタイム価格に再接続中…",
     "legendReal": "実際の価格",
     "legendMedian": "AIが最もあり得ると考える道筋",
-    "legendBand": "現実的な値幅（90%）"
+    "legendBand": "広めの想定レンジ（90%）",
+    "legendBandInner": "可能性の高いレンジ（50%）",
+    "legendScenarios": "上振れ／想定どおり／下振れの推移"
   },
   "symbolSearch": {
     "placeholder": "日本株・米国株・ETF・暗号資産を検索…",

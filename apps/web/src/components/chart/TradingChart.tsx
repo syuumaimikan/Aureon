@@ -17,19 +17,33 @@ import type { Candle, ChartForecast } from "../../services/trading";
  * A TradingView-style price chart with the AI's projection drawn as a
  * continuation of the live candles.
  *
- * The forecast is rendered as three layers so a beginner can read it at a
- * glance without understanding percentiles:
+ * The forecast is rendered in layers so a beginner can read it at a glance
+ * without understanding percentiles:
  *
- * 1. A shaded band from the 5th to the 95th percentile — "realistically, it
- *    ends up somewhere in here".
- * 2. A dashed median line — "this is the single most likely path".
- * 3. Hollow projected candles — visually distinct from the solid real ones so
+ * 1. A wide, pale band from the 5th to the 95th percentile — "realistically,
+ *    it ends up somewhere in here".
+ * 2. A narrower, stronger band from the 25th to the 75th — "and more likely
+ *    in here". Two tones rather than one is the difference between a cone
+ *    that says "somewhere in this range" and one that says where inside it.
+ * 3. A dashed median line — "this is the single most likely path".
+ * 4. Three faint scenario paths — how it actually gets there if things go
+ *    well, as expected, or badly. A cone says where it might end up; the
+ *    paths say what the route looks like, which is the part a percentile
+ *    band cannot express.
+ * 5. Hollow projected candles — visually distinct from the solid real ones so
  *    the future is never mistaken for the past.
  *
- * The band is built from two stacked area series rather than one, because the
- * library has no native range series: an opaque upper area is drawn first and
- * a background-coloured lower area is drawn on top to "cut out" everything
- * below the lower bound.
+ * # How the bands are drawn
+ *
+ * The library has no range series, so a band is faked with stacked area
+ * series: an area fills from its line down to the bottom of the pane, and
+ * painting a background-coloured area over it cuts the lower part away.
+ *
+ * With two bands the order matters and is not obvious. Painting the inner
+ * band's cutout naively would erase the outer band's lower half. So the four
+ * areas go on as: outer-upper (pale), inner-upper (strong), inner-lower
+ * (pale again, restoring the outer tone), outer-lower (background). Each one
+ * repaints only from its own line downward, and the result is a two-tone cone.
  */
 
 export interface TradingChartProps {
@@ -53,10 +67,47 @@ const COLORS = {
   volumeUp: "rgba(38, 166, 154, 0.35)",
   volumeDown: "rgba(239, 83, 80, 0.35)",
   forecastLine: "#f0b90b",
-  forecastBand: "rgba(240, 185, 11, 0.16)",
+  /// The 5th-95th range: wide and pale.
+  forecastBandOuter: "rgba(240, 185, 11, 0.12)",
+  /// The 25th-75th range: narrower and stronger, so the eye lands on it.
+  forecastBandInner: "rgba(240, 185, 11, 0.28)",
+  /// The three scenario routes. Faint enough that the median stays the
+  /// headline, distinct enough to trace one with the eye.
+  scenarioBullish: "rgba(38, 166, 154, 0.5)",
+  scenarioBase: "rgba(240, 185, 11, 0.35)",
+  scenarioBearish: "rgba(239, 83, 80, 0.5)",
   forecastUp: "rgba(38, 166, 154, 0.55)",
   forecastDown: "rgba(239, 83, 80, 0.55)",
 };
+
+/**
+ * Where the readout sits relative to the pointer.
+ *
+ * Above and to the right by default, because that is the corner a cursor
+ * least often covers. Flips on either axis when it would otherwise be clipped
+ * by the chart's own bounds — a tooltip half outside the pane is worse than
+ * one on the other side of the cursor.
+ *
+ * Exported and pure so the arithmetic can be checked without a chart.
+ */
+export function tooltipPosition(
+  pointer: { x: number; y: number },
+  size: { width: number; height: number },
+  container: { width: number; height: number },
+  offset = 14,
+): { left: number; top: number } {
+  const spillsRight = pointer.x + offset + size.width > container.width;
+  const spillsTop = pointer.y - offset - size.height < 0;
+
+  return {
+    left: spillsRight
+      ? Math.max(0, pointer.x - offset - size.width)
+      : pointer.x + offset,
+    top: spillsTop
+      ? Math.min(container.height - size.height, pointer.y + offset)
+      : pointer.y - offset - size.height,
+  };
+}
 
 function toSeconds(timestamp: string): UTCTimestamp {
   return Math.floor(new Date(timestamp).getTime() / 1000) as UTCTimestamp;
@@ -91,9 +142,17 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const forecastCandlesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const medianRef = useRef<ISeriesApi<"Line"> | null>(null);
-  const bandUpperRef = useRef<ISeriesApi<"Area"> | null>(null);
-  const bandLowerRef = useRef<ISeriesApi<"Area"> | null>(null);
+  const outerUpperRef = useRef<ISeriesApi<"Area"> | null>(null);
+  const innerUpperRef = useRef<ISeriesApi<"Area"> | null>(null);
+  const innerLowerRef = useRef<ISeriesApi<"Area"> | null>(null);
+  const outerLowerRef = useRef<ISeriesApi<"Area"> | null>(null);
+  const scenarioRefs = useRef<Record<string, ISeriesApi<"Line">>>({});
   const hasFittedRef = useRef(false);
+
+  // The readout that follows the cursor. Held in a ref and written directly
+  // rather than through state: the crosshair fires on every mouse move, and a
+  // re-render per pixel would make the chart stutter.
+  const tooltipRef = useRef<HTMLDivElement>(null);
 
   // Chart creation is deliberately separate from data updates: recreating the
   // chart on every data refresh would reset the user's pan and zoom.
@@ -146,24 +205,23 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       scaleMargins: { top: 0.82, bottom: 0 },
     });
 
-    bandUpperRef.current = chart.addSeries(AreaSeries, {
-      lineColor: "rgba(0,0,0,0)",
-      topColor: COLORS.forecastBand,
-      bottomColor: COLORS.forecastBand,
-      lineWidth: 1,
-      priceLineVisible: false,
-      lastValueVisible: false,
-      crosshairMarkerVisible: false,
-    });
-    bandLowerRef.current = chart.addSeries(AreaSeries, {
-      lineColor: "rgba(0,0,0,0)",
-      topColor: COLORS.background,
-      bottomColor: COLORS.background,
-      lineWidth: 1,
-      priceLineVisible: false,
-      lastValueVisible: false,
-      crosshairMarkerVisible: false,
-    });
+    // Order is load-bearing — see the module comment. Each area paints from
+    // its own line down, so a later one repaints what an earlier one covered.
+    const band = (fill: string) =>
+      chart.addSeries(AreaSeries, {
+        lineColor: "rgba(0,0,0,0)",
+        topColor: fill,
+        bottomColor: fill,
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+      });
+
+    outerUpperRef.current = band(COLORS.forecastBandOuter);
+    innerUpperRef.current = band(COLORS.forecastBandInner);
+    innerLowerRef.current = band(COLORS.forecastBandOuter);
+    outerLowerRef.current = band(COLORS.background);
 
     forecastCandlesRef.current = chart.addSeries(CandlestickSeries, {
       upColor: "rgba(0,0,0,0)",
@@ -176,6 +234,31 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       lastValueVisible: false,
     });
 
+    // Drawn before the median so the median stays on top of them.
+    scenarioRefs.current = {
+      bullish: chart.addSeries(LineSeries, {
+        color: COLORS.scenarioBullish,
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+      }),
+      base: chart.addSeries(LineSeries, {
+        color: COLORS.scenarioBase,
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+      }),
+      bearish: chart.addSeries(LineSeries, {
+        color: COLORS.scenarioBearish,
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+      }),
+    };
+
     medianRef.current = chart.addSeries(LineSeries, {
       color: COLORS.forecastLine,
       lineWidth: 2,
@@ -185,19 +268,57 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       crosshairMarkerVisible: true,
     });
 
-    if (onCrosshairMove) {
-      chart.subscribeCrosshairMove((param) => {
-        const priceSeries = priceSeriesRef.current;
-        if (!priceSeries || !param.time) {
-          onCrosshairMove(null);
-          return;
-        }
-        const bar = param.seriesData.get(priceSeries) as
-          | { close?: number }
-          | undefined;
-        onCrosshairMove(bar?.close ?? null);
-      });
-    }
+    chart.subscribeCrosshairMove((param) => {
+      const priceSeries = priceSeriesRef.current;
+      const tooltip = tooltipRef.current;
+      const container = containerRef.current;
+
+      // Off the chart, or between bars: hide rather than freeze on a stale
+      // number, which would read as the price under the cursor and is not.
+      if (!priceSeries || !param.time || !param.point || !container) {
+        onCrosshairMove?.(null);
+        if (tooltip) tooltip.style.display = "none";
+        return;
+      }
+
+      const bar = param.seriesData.get(priceSeries) as
+        | { open?: number; high?: number; low?: number; close?: number }
+        | undefined;
+      onCrosshairMove?.(bar?.close ?? null);
+
+      if (!tooltip) return;
+
+      // The price at the cursor's own height, not the bar's close: the user
+      // is pointing at a level on the axis, and that is what they are asking.
+      const atCursor = priceSeries.coordinateToPrice(param.point.y);
+      if (atCursor == null) {
+        tooltip.style.display = "none";
+        return;
+      }
+
+      const format = (value: number | undefined) =>
+        value == null
+          ? "—"
+          : value.toLocaleString(locale, { maximumFractionDigits: 2 });
+
+      tooltip.innerHTML =
+        `<span class="chart-tooltip__price">${format(atCursor as number)}</span>` +
+        (bar?.close != null
+          ? `<span class="chart-tooltip__ohlc">O ${format(bar.open)} H ${format(
+              bar.high,
+            )} L ${format(bar.low)} C ${format(bar.close)}</span>`
+          : "");
+
+      tooltip.style.display = "block";
+
+      const { left, top } = tooltipPosition(
+        param.point,
+        { width: tooltip.offsetWidth, height: tooltip.offsetHeight },
+        { width: container.clientWidth, height: container.clientHeight },
+      );
+      tooltip.style.left = `${left}px`;
+      tooltip.style.top = `${top}px`;
+    });
 
     return () => {
       chart.remove();
@@ -206,8 +327,11 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       volumeSeriesRef.current = null;
       forecastCandlesRef.current = null;
       medianRef.current = null;
-      bandUpperRef.current = null;
-      bandLowerRef.current = null;
+      outerUpperRef.current = null;
+      innerUpperRef.current = null;
+      innerLowerRef.current = null;
+      outerLowerRef.current = null;
+      scenarioRefs.current = {};
       hasFittedRef.current = false;
     };
     // `onCrosshairMove` is intentionally excluded: a new callback identity on
@@ -258,17 +382,29 @@ export const TradingChart: React.FC<TradingChartProps> = ({
 
   useEffect(() => {
     const median = medianRef.current;
-    const bandUpper = bandUpperRef.current;
-    const bandLower = bandLowerRef.current;
+    const outerUpper = outerUpperRef.current;
+    const innerUpper = innerUpperRef.current;
+    const innerLower = innerLowerRef.current;
+    const outerLower = outerLowerRef.current;
     const forecastCandles = forecastCandlesRef.current;
-    if (!median || !bandUpper || !bandLower || !forecastCandles) {
+    if (
+      !median ||
+      !outerUpper ||
+      !innerUpper ||
+      !innerLower ||
+      !outerLower ||
+      !forecastCandles
+    ) {
       return;
     }
 
     if (!forecast || !showForecast || forecast.points.length === 0) {
       median.setData([]);
-      bandUpper.setData([]);
-      bandLower.setData([]);
+      outerUpper.setData([]);
+      innerUpper.setData([]);
+      innerLower.setData([]);
+      outerLower.setData([]);
+      Object.values(scenarioRefs.current).forEach((series) => series.setData([]));
       forecastCandles.setData([]);
       return;
     }
@@ -288,25 +424,41 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       ]),
     );
 
-    bandUpper.setData(
+    // Every band starts at the anchor, so the cone opens from the last real
+    // bar rather than appearing already spread.
+    const points = forecast.points;
+    const bound = (pick: (point: (typeof points)[number]) => number) =>
       normalize([
         { time: anchorTime, value: anchor },
-        ...forecast.points.map((point) => ({
+        ...points.map((point) => ({
           time: toSeconds(point.timestamp),
-          value: point.upper_95,
+          value: pick(point),
         })),
-      ]),
-    );
+      ]);
 
-    bandLower.setData(
-      normalize([
-        { time: anchorTime, value: anchor },
-        ...forecast.points.map((point) => ({
-          time: toSeconds(point.timestamp),
-          value: point.lower_95,
-        })),
-      ]),
-    );
+    outerUpper.setData(bound((point) => point.upper_95));
+    innerUpper.setData(bound((point) => point.upper_50));
+    innerLower.setData(bound((point) => point.lower_50));
+    outerLower.setData(bound((point) => point.lower_95));
+
+    // A scenario's `prices` are one per step, aligned with `points`, so the
+    // timestamps come from there rather than being recomputed — a path drawn
+    // on a different time base would drift away from the cone containing it.
+    for (const scenario of forecast.scenarios) {
+      const series = scenarioRefs.current[scenario.key];
+      if (!series) continue;
+      series.setData(
+        normalize([
+          { time: anchorTime, value: anchor },
+          ...scenario.prices
+            .slice(0, points.length)
+            .map((price, index) => ({
+              time: toSeconds(points[index].timestamp),
+              value: price,
+            })),
+        ]),
+      );
+    }
 
     forecastCandles.setData(
       normalize(
@@ -322,11 +474,16 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   }, [forecast, showForecast]);
 
   return (
-    <div
-      ref={containerRef}
-      className="trading-chart"
-      style={{ width: "100%", height }}
-      data-testid="trading-chart"
-    />
+    <div className="trading-chart-wrap" style={{ width: "100%", height }}>
+      <div
+        ref={containerRef}
+        className="trading-chart"
+        style={{ width: "100%", height: "100%" }}
+        data-testid="trading-chart"
+      />
+      {/* Positioned by the crosshair handler, which writes straight to the
+          node — a re-render per mouse move would make the chart stutter. */}
+      <div ref={tooltipRef} className="chart-tooltip" style={{ display: "none" }} />
+    </div>
   );
 };

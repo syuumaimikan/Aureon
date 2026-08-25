@@ -13,7 +13,9 @@
     "streamDown": "Reconnecting to live prices…",
     "legendReal": "Actual price",
     "legendMedian": "AI most likely path",
-    "legendBand": "Realistic range (90%)"
+    "legendBand": "Wider range (90%)",
+    "legendBandInner": "Likely range (50%)",
+    "legendScenarios": "If it goes well / as expected / badly"
   },
   "symbolSearch": {
     "placeholder": "Search any JP or US stock, ETF, or crypto…",

@@ -358,11 +358,21 @@ export const App: React.FC = () => {
    * keeps running, which is the whole reason hiding one is safe. Order comes
    * from CSS `order` on a flex column, so reordering costs no re-render.
    */
+  /*
+   * Which group the sidebar shows.
+   *
+   * `chart` is a real choice on a phone, where the chart is one tab among
+   * several. On a desktop the chart is always on screen, so `chart` would
+   * mean an empty sidebar — it falls through to the first group instead.
+   */
+  const sidebarTab: MobileTab = mobileTab === "chart" ? "ai" : mobileTab;
+
   const sidePanel = (panel: string, tab: MobileTab) => {
     const layout = appearanceDraft ?? user.account?.settings.appearance;
     const index = layout?.panel_order.indexOf(panel) ?? -1;
     return {
-      ...showPanel(tab),
+      "data-mobile-tab": tab,
+      "data-mobile-active": sidebarTab === tab ? "true" : "false",
       "data-panel": panel,
       hidden: layout?.hidden_panels.includes(panel) ?? false,
       style: index >= 0 ? { order: index } : undefined,
@@ -614,14 +624,49 @@ export const App: React.FC = () => {
               <span className="chart-legend__item chart-legend__item--median">
                 {t.workspace.legendMedian}
               </span>
+              <span className="chart-legend__item chart-legend__item--band-inner">
+                {t.workspace.legendBandInner}
+              </span>
               <span className="chart-legend__item chart-legend__item--band">
                 {t.workspace.legendBand}
+              </span>
+              <span className="chart-legend__item chart-legend__item--scenarios">
+                {t.workspace.legendScenarios}
               </span>
             </div>
           )}
         </section>
 
         <aside className="workspace__side-column">
+          {/* Which group of panels to show. The same grouping drives the
+              mobile bottom nav, so the two cannot disagree about what a
+              tab contains. */}
+          <nav className="panel-tabs">
+            {(
+              [
+                ["ai", t.mobileNav.ai],
+                ["trade", t.mobileNav.trade],
+                ["portfolio", t.mobileNav.portfolio],
+                ["alerts", t.alerts.title],
+                ["goals", t.goals.title],
+                ["bots", t.bots.title],
+                ["tax", t.cryptoTax.title],
+                ["backtest", t.mobileNav.backtest],
+                ["news", t.mobileNav.news],
+              ] as Array<[MobileTab, string]>
+            ).map(([tab, label]) => (
+              <button
+                key={tab}
+                type="button"
+                className={`panel-tabs__item ${sidebarTab === tab ? "is-active" : ""}`}
+                onClick={() => setMobileTab(tab)}
+                aria-pressed={sidebarTab === tab}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+
           <div {...sidePanel("ai", "ai")}>
             <AiInsightPanel
               forecast={forecast}

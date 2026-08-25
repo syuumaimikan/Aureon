@@ -13,7 +13,9 @@
     "streamDown": "Verbindung zu den Live-Kursen wird wiederhergestellt…",
     "legendReal": "Tatsächlicher Kurs",
     "legendMedian": "Wahrscheinlichster KI-Pfad",
-    "legendBand": "Realistische Spanne (90 %)"
+    "legendBand": "Weiter Bereich (90 %)",
+    "legendBandInner": "Wahrscheinlicher Bereich (50 %)",
+    "legendScenarios": "Gut / wie erwartet / schlecht"
   },
   "symbolSearch": {
     "placeholder": "Japanische oder US-Aktien, ETFs oder Krypto suchen…",
