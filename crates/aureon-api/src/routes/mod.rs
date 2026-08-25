@@ -16,6 +16,7 @@ pub mod models;
 pub mod news;
 pub mod paper_trading;
 pub mod plugins;
+pub mod scorecard;
 pub mod search;
 pub mod strategies;
 pub mod stream;
@@ -166,6 +167,8 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
         .route("/api/v1/demo/session", delete(demo::end_session))
         .route("/api/v1/demo/mode", put(demo::set_mode))
         .route("/api/v1/sectors", get(search::list_sectors))
+        // How the models are actually doing, measured against what happened.
+        .route("/api/v1/models/scorecard", get(scorecard::get_scorecard))
         // The real book: holdings and dividends the user records themselves.
         .route("/api/v1/holdings", get(holdings::list_holdings))
         .route("/api/v1/holdings", post(holdings::save_holding))

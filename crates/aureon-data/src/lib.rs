@@ -9,6 +9,7 @@ pub mod exchange;
 pub mod holdings;
 pub mod notifications;
 pub mod postgres;
+pub mod predictions;
 pub mod repository;
 pub mod strategies;
 pub mod tax;
@@ -26,6 +27,7 @@ pub use postgres::{
     PostgresEvaluationRunRepository, PostgresInstrumentRepository, PostgresPaperAccountRepository,
     PostgresPaperTradeRunRepository, PostgresSyncJobRepository,
 };
+pub use predictions::{NoopPredictionLedger, PostgresPredictionLedger, PredictionLedger};
 pub use repository::{
     AnalysisRunRecord, AnalysisRunRepository, BacktestRunRecord, BacktestRunRepository,
     CandleRepository, CandleWriteRequest, EvaluationRunRecord, EvaluationRunRepository,

@@ -20,6 +20,7 @@ pub mod auth;
 pub mod autotrader;
 pub mod config;
 pub mod error;
+pub mod resolver;
 pub mod routes;
 pub mod security;
 pub mod services;
@@ -33,9 +34,9 @@ use aureon_account::{
 };
 use aureon_core::Timeframe;
 use aureon_data::{
-    connect, run_migrations, seed_default_market_universe, DatabaseConfig, PostgresAccountStore,
-    PostgresCredentialStore, PostgresHoldingStore, PostgresNotificationStore,
-    PostgresStrategyStore, PostgresTaxStore,
+    connect, run_migrations, seed_default_market_universe, DatabaseConfig, NoopPredictionLedger,
+    PostgresAccountStore, PostgresCredentialStore, PostgresHoldingStore, PostgresNotificationStore,
+    PostgresPredictionLedger, PostgresStrategyStore, PostgresTaxStore, PredictionLedger,
 };
 use aureon_exchange::{
     credentials::Vault,
@@ -172,6 +173,15 @@ pub async fn build_state(
         None => Arc::new(InMemoryHoldingStore::new()),
     };
 
+    // Calibration needs history by definition. Without a database there is no
+    // scorecard, reported as "no data yet" rather than as a model with no
+    // track record -- which would be a claim about the model rather than
+    // about the deployment.
+    let predictions: Arc<dyn PredictionLedger> = match database_pool.as_ref() {
+        Some(pool) => Arc::new(PostgresPredictionLedger::new(pool.clone())),
+        None => Arc::new(NoopPredictionLedger),
+    };
+
     // Exchange API keys are sealed under a key from configuration. Without one
     // there is nowhere safe to keep a credential, so connecting an exchange
     // refuses -- a missing setting must never quietly downgrade a secret to
@@ -262,6 +272,7 @@ pub async fn build_state(
         exchange_keys,
         credential_vault,
         holdings,
+        predictions,
     }))
 }
 
@@ -291,6 +302,14 @@ fn auto_trade_interval() -> u64 {
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(autotrader::DEFAULT_INTERVAL_SECONDS)
+}
+
+/// How often closed horizons are scored, from the environment.
+fn resolve_interval() -> u64 {
+    std::env::var("AUREON_RESOLVE_INTERVAL_SECONDS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(resolver::DEFAULT_INTERVAL_SECONDS)
 }
 
 /// Start the background market-data sync loop, if it is enabled.
@@ -349,6 +368,7 @@ impl ServerHandle {
             .map_err(|error| std::io::Error::other(error.to_string()))?;
         spawn_auto_sync(state.clone(), &config);
         autotrader::spawn(state.clone(), auto_trade_interval());
+        resolver::spawn(state.clone(), resolve_interval());
         autotrader::spawn(state.clone(), auto_trade_interval());
 
         let requested: SocketAddr =
@@ -429,6 +449,7 @@ pub async fn serve(config: ServerConfig) -> Result<(), Box<dyn std::error::Error
     let state = build_state(&config).await?;
     spawn_auto_sync(state.clone(), &config);
     autotrader::spawn(state.clone(), auto_trade_interval());
+    resolver::spawn(state.clone(), resolve_interval());
 
     let market_data_provider_name = state.market_data.provider_name();
     let app = router(state);

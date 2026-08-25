@@ -1,5 +1,6 @@
 use aureon_account::{AccountService, AccountStore, NotificationStore};
 use aureon_core::{AppEnvironment, Candle, Quote, TradingMode};
+use aureon_data::PredictionLedger;
 use aureon_exchange::{credentials::Vault, store::CredentialStore};
 use aureon_market::{MarketDataService, SymbolSearchProvider};
 use aureon_ml::CustomModelRegistry;
@@ -93,6 +94,12 @@ pub struct AppState {
     pub exchange_keys: Arc<dyn CredentialStore>,
     /// What the user actually owns, outside the demo book.
     pub holdings: Arc<dyn HoldingStore>,
+    /// Every forecast served, and how it turned out.
+    ///
+    /// Not account-scoped: a model's calibration is a property of the model,
+    /// and splitting it per user would leave every scorecard permanently
+    /// below the sample size needed to say anything.
+    pub predictions: Arc<dyn PredictionLedger>,
     /// The key exchange credentials are sealed under.
     ///
     /// `None` when `AUREON_CREDENTIAL_KEY` is unset. Connecting an exchange
@@ -130,6 +137,7 @@ pub struct AppStateConfig {
     pub exchange_keys: Arc<dyn CredentialStore>,
     pub credential_vault: Option<Arc<Vault>>,
     pub holdings: Arc<dyn HoldingStore>,
+    pub predictions: Arc<dyn PredictionLedger>,
 }
 
 impl AppState {
@@ -166,6 +174,7 @@ impl AppState {
             exchange_keys: config.exchange_keys,
             credential_vault: config.credential_vault,
             holdings: config.holdings,
+            predictions: config.predictions,
         })
     }
 }

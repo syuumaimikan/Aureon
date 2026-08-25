@@ -1,5 +1,6 @@
 pub mod forecast;
 pub mod news_context;
+pub mod scorecard;
 
 pub use forecast::{
     ChartForecast, ForecastCandle, ForecastEngine, ForecastNarrative, ForecastPoint,

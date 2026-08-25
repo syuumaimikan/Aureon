@@ -8,7 +8,8 @@
 use std::sync::Arc;
 
 use aureon_core::{
-    AssetClass, Candle, InstrumentId, MarketCalendar, MarketStatus, Quote, Timeframe,
+    decimal_to_f64, AssetClass, Candle, InstrumentId, MarketCalendar, MarketStatus, Quote,
+    Timeframe,
 };
 use aureon_market::find_symbol;
 use aureon_ml::CUSTOM_MODEL_KEY;
@@ -216,6 +217,20 @@ pub async fn get_forecast(
     let mut decision = ensemble.decision;
     decision.prediction = adjusted_prediction;
 
+    // Recorded before the outcome is known, which is the whole point: a
+    // record written afterwards could be written selectively, and then the
+    // accuracy it produces describes the record-keeping rather than the
+    // model. Best-effort -- a ledger that is down must not fail a chart.
+    record_prediction(
+        &state,
+        &instrument,
+        timeframe,
+        &decision.prediction,
+        quote.as_ref(),
+        &candles,
+    )
+    .await;
+
     Ok(Json(ForecastResponse {
         symbol: instrument.symbol.clone(),
         asset_class: instrument.asset_class.to_string(),
@@ -249,5 +264,61 @@ fn normalize_language(language: Option<&str>) -> String {
     match language.map(str::trim).unwrap_or("en") {
         value if value.eq_ignore_ascii_case("ja") => "ja".to_string(),
         _ => "en".to_string(),
+    }
+}
+
+/// Write one forecast into the ledger.
+///
+/// Failures are logged and swallowed. Keeping score is worth doing and not
+/// worth failing a user's chart over.
+async fn record_prediction(
+    state: &Arc<AppState>,
+    instrument: &InstrumentId,
+    timeframe: Timeframe,
+    prediction: &aureon_core::AiPrediction,
+    quote: Option<&aureon_core::Quote>,
+    candles: &[aureon_core::Candle],
+) {
+    use aureon_prediction::scorecard::{resolve_at, RecordedPrediction};
+
+    // The price the forecast is measured against. The live quote when there
+    // is one, the last close otherwise; without either there is nothing to
+    // score against later, so nothing is recorded.
+    let reference_price = quote
+        .map(|quote| decimal_to_f64(&quote.last_price))
+        .filter(|price| *price > 0.0)
+        .or_else(|| {
+            candles
+                .last()
+                .map(|candle| decimal_to_f64(&candle.close))
+                .filter(|price| *price > 0.0)
+        });
+
+    let Some(reference_price) = reference_price else {
+        return;
+    };
+
+    let made_at = prediction.generated_at;
+    let recorded = RecordedPrediction {
+        id: prediction.id.to_string(),
+        symbol: instrument.symbol.clone(),
+        asset_class: instrument.asset_class.to_string(),
+        exchange: instrument.exchange.clone(),
+        timeframe: timeframe.to_string(),
+        model: prediction.model_version.clone(),
+        made_at,
+        resolve_at: resolve_at(made_at, prediction.horizon_minutes),
+        reference_price,
+        probability_up: prediction.probabilities.bullish,
+        probability_down: prediction.probabilities.bearish,
+        expected_return: decimal_to_f64(&prediction.expected_return),
+        confidence: prediction.confidence_score,
+        interval_low: decimal_to_f64(&prediction.interval.lower_bound),
+        interval_high: decimal_to_f64(&prediction.interval.upper_bound),
+        outcome: None,
+    };
+
+    if let Err(error) = state.predictions.record(&recorded).await {
+        tracing::debug!(error = ?error, "could not record a prediction");
     }
 }
