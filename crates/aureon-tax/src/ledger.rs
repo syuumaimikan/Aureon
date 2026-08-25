@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::cost_basis::{Calculation, Engine, Holding, Method};
 use crate::error::TaxResult;
-use crate::portfolio::{value_at, Portfolio};
+use crate::portfolio::{value_at, value_now, Portfolio};
 use crate::price::PriceSource;
 use crate::report::{annual, AnnualReport, TaxYear};
 use crate::simulate::{simulate, ProposedTrade, Simulation};
@@ -167,6 +167,18 @@ impl Ledger {
     ) -> TaxResult<Portfolio> {
         let holdings = self.holdings(prices)?;
         Ok(value_at(&holdings, &self.settings.base(), prices, as_of))
+    }
+
+    /// The book at its most recent known prices.
+    ///
+    /// What a "what am I holding" screen wants. `portfolio` answers the
+    /// historical question and refuses a price from the wrong day, which is
+    /// right for a valuation as of a past moment and wrong for a live one:
+    /// with daily bars it would report every holding as unpriced from 13:00
+    /// UTC onwards.
+    pub fn portfolio_now(&self, prices: &dyn PriceSource) -> TaxResult<Portfolio> {
+        let holdings = self.holdings(prices)?;
+        Ok(value_now(&holdings, &self.settings.base(), prices))
     }
 
     /// One year's figures, computed with everything before it carried in.

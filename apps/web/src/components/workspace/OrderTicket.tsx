@@ -36,14 +36,25 @@ interface OrderTicketProps {
     filled: string;
     position: string;
     flat: string;
+    percentOfBuyingPower: string;
+    percentOfPosition: string;
   };
   onAccountChange: (account: PaperAccount) => void;
 }
 
 type SizingMode = "notional" | "quantity";
 
-/** Quick-size buttons, as a fraction of buying power. */
+/** Quick-size buttons, as a fraction of the maximum. */
 const QUICK_FRACTIONS = [0.1, 0.25, 0.5, 1];
+
+/**
+ * The most the slider can commit, as a fraction.
+ *
+ * 100% means the whole of buying power on a buy, or the whole position on a
+ * sell — the two maxima are different quantities, so the slider's label says
+ * which one it is currently measuring.
+ */
+const SLIDER_MAX_PERCENT = 100;
 
 export const OrderTicket: React.FC<OrderTicketProps> = ({
   instrument,
@@ -57,6 +68,10 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
   const [side, setSide] = useState<TradeSide>("buy");
   const [sizing, setSizing] = useState<SizingMode>("notional");
   const [amount, setAmount] = useState("1000");
+  // The slider's own value. Kept alongside `amount` rather than derived from
+  // it: dividing the typed amount back into a percentage would make the
+  // handle jump around while someone is typing a figure directly.
+  const [percent, setPercent] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +85,24 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
       ),
     [account, instrument.symbol],
   );
+
+  // What 100% means depends on the side. Buying spends cash; selling
+  // disposes of a position, and those are different quantities entirely.
+  const sliderBasis =
+    side === "buy"
+      ? (account?.cash ?? 0)
+      : sizing === "quantity"
+        ? (position?.quantity ?? 0)
+        : (position?.market_value ?? 0);
+
+  const applyPercent = (next: number) => {
+    setPercent(next);
+    if (sliderBasis <= 0) return;
+    const value = (sliderBasis * next) / 100;
+    // Quantities can be fractional; cash amounts are rounded to the minor
+    // unit so the field does not fill with meaningless precision.
+    setAmount(sizing === "quantity" ? String(value) : value.toFixed(2));
+  };
 
   const numericAmount = Number(amount);
   const amountIsValid = Number.isFinite(numericAmount) && numericAmount > 0;
@@ -201,24 +234,50 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
           min="0"
           step="any"
           value={amount}
-          onChange={(event) => setAmount(event.target.value)}
+          onChange={(event) => {
+            setAmount(event.target.value);
+            // The slider no longer describes what is in the field, so it
+            // returns to zero rather than showing a stale percentage.
+            setPercent(0);
+          }}
         />
       </label>
 
-      {account && sizing === "notional" && (
-        <div className="order-ticket__quick">
-          {QUICK_FRACTIONS.map((fraction) => (
-            <button
-              key={fraction}
-              type="button"
-              className="chip"
-              onClick={() =>
-                setAmount((account.cash * fraction).toFixed(2))
-              }
-            >
-              {Math.round(fraction * 100)}%
-            </button>
-          ))}
+      {account && sliderBasis > 0 && (
+        <div className="order-ticket__sizing">
+          <label className="order-ticket__slider">
+            <span className="muted small">
+              {side === "buy"
+                ? labels.percentOfBuyingPower
+                : labels.percentOfPosition}
+              <strong className="mono"> {percent}%</strong>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={SLIDER_MAX_PERCENT}
+              step={1}
+              value={percent}
+              onChange={(event) => applyPercent(Number(event.target.value))}
+              aria-valuetext={`${percent}%`}
+            />
+          </label>
+
+          <div className="order-ticket__quick">
+            {QUICK_FRACTIONS.map((fraction) => {
+              const value = Math.round(fraction * 100);
+              return (
+                <button
+                  key={fraction}
+                  type="button"
+                  className={`chip ${percent === value ? "chip--active" : ""}`}
+                  onClick={() => applyPercent(value)}
+                >
+                  {value}%
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 

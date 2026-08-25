@@ -472,7 +472,9 @@ pub async fn get_portfolio(
     caller: AuthenticatedAccount,
 ) -> Result<Json<Portfolio>, ApiError> {
     let (ledger, prices) = ledger_for(&state, &caller).await?;
-    Ok(Json(ledger.portfolio(&prices, Utc::now())?))
+    // The live valuation, not the historical one -- see
+    // `Ledger::portfolio_now` for why the two are different questions.
+    Ok(Json(ledger.portfolio_now(&prices)?))
 }
 
 // -------------------------------------------------------------- simulation

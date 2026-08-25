@@ -1,4 +1,6 @@
+pub mod holdings;
 pub mod projection;
+pub mod store;
 
 pub use projection::{
     Holding, PeriodicContribution, ProjectionPoint, ProjectionRequest, ProjectionResult, Projector,

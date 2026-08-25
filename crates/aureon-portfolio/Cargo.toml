@@ -6,8 +6,15 @@ license.workspace = true
 
 [dependencies]
 aureon-core = { path = "../aureon-core" }
+thiserror.workspace = true
+uuid = { workspace = true, features = ["v4", "serde"] }
+async-trait.workspace = true
 aureon-prediction = { path = "../aureon-prediction" }
 aureon-regime = { path = "../aureon-regime" }
 aureon-risk = { path = "../aureon-risk" }
 chrono.workspace = true
 serde.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+serde_json.workspace = true

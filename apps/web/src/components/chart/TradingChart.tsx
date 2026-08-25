@@ -1,12 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AreaSeries,
+  BarSeries,
+  BaselineSeries,
   CandlestickSeries,
   createChart,
+  createSeriesMarkers,
   HistogramSeries,
   LineSeries,
   type IChartApi,
   type ISeriesApi,
+  type ISeriesMarkersPluginApi,
+  type SeriesMarker,
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
@@ -70,6 +75,49 @@ export interface TradingChartProps {
   symbol?: string;
   timeframe?: string;
   drawingLabels?: DrawingToolbarLabels;
+  /** How the price series is drawn. Candles unless the user chose otherwise. */
+  chartStyle?: ChartStyle;
+  /**
+   * Fills to mark on the chart, already filtered to this instrument.
+   *
+   * Marked rather than left to memory: the question a chart is being asked
+   * after a trade is "where did I get in, and where am I now" — and answering
+   * it from the order list means reading a timestamp and finding it by eye.
+   */
+  trades?: ChartTrade[];
+  /** The current price, so a marker can carry the position's P&L. */
+  markPrice?: number | null;
+}
+
+/** One fill worth marking. */
+export interface ChartTrade {
+  time: number;
+  side: "buy" | "sell";
+  price: number;
+  quantity: number;
+  /** Realised P&L on a closing fill; absent on an opening one. */
+  realizedPnl?: number | null;
+}
+
+/**
+ * The price-series shapes the chart can draw.
+ *
+ * Mirrors `aureon_account::ChartStyle`. The two are kept in step by the API
+ * contract rather than by a shared type, so this list is the client's own
+ * statement of what it can render — a style the server knows and this does
+ * not falls back to candles rather than drawing nothing.
+ */
+export type ChartStyle =
+  | "candles"
+  | "bars"
+  | "hollow_candles"
+  | "line"
+  | "area"
+  | "baseline";
+
+/** Whether a style carries a high and a low, or only a close. */
+export function stylesShowsOhlc(style: ChartStyle): boolean {
+  return style === "candles" || style === "bars" || style === "hollow_candles";
 }
 
 const COLORS = {
@@ -153,10 +201,17 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   symbol,
   timeframe,
   drawingLabels,
+  chartStyle = "candles",
+  trades,
+  markPrice,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
-  const priceSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  // Widened, because the series type now depends on the chosen style. The
+  // drawings overlay only needs `priceToCoordinate`, which every series has.
+  const priceSeriesRef = useRef<ISeriesApi<
+    "Candlestick" | "Bar" | "Line" | "Area" | "Baseline"
+  > | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const forecastCandlesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const medianRef = useRef<ISeriesApi<"Line"> | null>(null);
@@ -166,6 +221,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   const outerLowerRef = useRef<ISeriesApi<"Area"> | null>(null);
   const scenarioRefs = useRef<Record<string, ISeriesApi<"Line">>>({});
   const hasFittedRef = useRef(false);
+  const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
 
   // The readout that follows the cursor. Held in a ref and written directly
   // rather than through state: the crosshair fires on every mouse move, and a
@@ -269,14 +325,65 @@ export const TradingChart: React.FC<TradingChartProps> = ({
     chartRef.current = chart;
     setChartReady(true);
 
-    priceSeriesRef.current = chart.addSeries(CandlestickSeries, {
-      upColor: COLORS.up,
-      downColor: COLORS.down,
-      borderUpColor: COLORS.up,
-      borderDownColor: COLORS.down,
-      wickUpColor: COLORS.up,
-      wickDownColor: COLORS.down,
-    });
+    // One series, chosen by style. Recreating the chart on a style change
+    // costs the user's pan and zoom, which is acceptable for a deliberate,
+    // rare action and much safer than swapping a series in place while five
+    // other series and an overlay hold references to it.
+    switch (chartStyle) {
+      case "bars":
+        priceSeriesRef.current = chart.addSeries(BarSeries, {
+          upColor: COLORS.up,
+          downColor: COLORS.down,
+          thinBars: false,
+        });
+        break;
+      case "hollow_candles":
+        priceSeriesRef.current = chart.addSeries(CandlestickSeries, {
+          // Hollow means the body is the background colour and the border
+          // carries the direction, which is what keeps a dense chart legible.
+          upColor: "transparent",
+          downColor: "transparent",
+          borderUpColor: COLORS.up,
+          borderDownColor: COLORS.down,
+          wickUpColor: COLORS.up,
+          wickDownColor: COLORS.down,
+        });
+        break;
+      case "line":
+        priceSeriesRef.current = chart.addSeries(LineSeries, {
+          color: COLORS.up,
+          lineWidth: 2,
+        });
+        break;
+      case "area":
+        priceSeriesRef.current = chart.addSeries(AreaSeries, {
+          lineColor: COLORS.up,
+          topColor: "rgba(38, 166, 154, 0.35)",
+          bottomColor: "rgba(38, 166, 154, 0.02)",
+          lineWidth: 2,
+        });
+        break;
+      case "baseline":
+        priceSeriesRef.current = chart.addSeries(BaselineSeries, {
+          topLineColor: COLORS.up,
+          topFillColor1: "rgba(38, 166, 154, 0.28)",
+          topFillColor2: "rgba(38, 166, 154, 0.02)",
+          bottomLineColor: COLORS.down,
+          bottomFillColor1: "rgba(239, 83, 80, 0.02)",
+          bottomFillColor2: "rgba(239, 83, 80, 0.28)",
+          lineWidth: 2,
+        });
+        break;
+      default:
+        priceSeriesRef.current = chart.addSeries(CandlestickSeries, {
+          upColor: COLORS.up,
+          downColor: COLORS.down,
+          borderUpColor: COLORS.up,
+          borderDownColor: COLORS.down,
+          wickUpColor: COLORS.up,
+          wickDownColor: COLORS.down,
+        });
+    }
 
     volumeSeriesRef.current = chart.addSeries(HistogramSeries, {
       priceFormat: { type: "volume" },
@@ -407,6 +514,9 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       chartRef.current = null;
       setChartReady(false);
       priceSeriesRef.current = null;
+      // Owned by the series, so it goes when the chart does. Cleared here so
+      // the next chart creates its own rather than writing into a dead one.
+      markersRef.current = null;
       volumeSeriesRef.current = null;
       forecastCandlesRef.current = null;
       medianRef.current = null;
@@ -420,7 +530,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
     // `onCrosshairMove` is intentionally excluded: a new callback identity on
     // every render would tear down and rebuild the whole chart.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locale]);
+  }, [locale, chartStyle]);
 
   useEffect(() => {
     const priceSeries = priceSeriesRef.current;
@@ -429,16 +539,31 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       return;
     }
 
-    const bars = normalize(
-      candles.map((candle) => ({
-        time: toSeconds(candle.timestamp),
-        open: Number(candle.open),
-        high: Number(candle.high),
-        low: Number(candle.low),
-        close: Number(candle.close),
-      })),
-    );
-    priceSeries.setData(bars);
+    // A line, area or baseline series takes `{ time, value }`; the bar-shaped
+    // ones take OHLC. Feeding the wrong shape draws nothing and logs nothing,
+    // so the branch is on the same predicate the style itself defines.
+    if (stylesShowsOhlc(chartStyle)) {
+      priceSeries.setData(
+        normalize(
+          candles.map((candle) => ({
+            time: toSeconds(candle.timestamp),
+            open: Number(candle.open),
+            high: Number(candle.high),
+            low: Number(candle.low),
+            close: Number(candle.close),
+          })),
+        ),
+      );
+    } else {
+      priceSeries.setData(
+        normalize(
+          candles.map((candle) => ({
+            time: toSeconds(candle.timestamp),
+            value: Number(candle.close),
+          })),
+        ),
+      );
+    }
 
     volumeSeries.setData(
       showVolume
@@ -457,11 +582,59 @@ export const TradingChart: React.FC<TradingChartProps> = ({
 
     // Fit once, on the first data load. Refitting on every refresh would
     // yank the viewport back while the user is inspecting an older range.
-    if (!hasFittedRef.current && bars.length > 0) {
+    if (!hasFittedRef.current && candles.length > 0) {
       chartRef.current?.timeScale().fitContent();
       hasFittedRef.current = true;
     }
-  }, [candles, showVolume]);
+  }, [candles, showVolume, chartStyle, dataRevision]);
+
+  // Fills, marked on the price series.
+  //
+  // Rebuilt from scratch each time rather than appended to: a fill can be
+  // undone by a reset, and a marker list that only ever grows would show
+  // trades against a book that no longer contains them.
+  useEffect(() => {
+    const series = priceSeriesRef.current;
+    if (!series) return;
+
+    if (!trades || trades.length === 0) {
+      markersRef.current?.setMarkers([]);
+      return;
+    }
+
+    const markers: SeriesMarker<Time>[] = trades
+      .slice()
+      .sort((left, right) => left.time - right.time)
+      .map((trade) => {
+        const buy = trade.side === "buy";
+        // Realised P&L belongs on the fill that closed the position, because
+        // that is the fill it was realised by. An opening fill has none, and
+        // labelling it with the position's running P&L would attribute a
+        // number to the wrong moment.
+        const pnl =
+          trade.realizedPnl !== null && trade.realizedPnl !== undefined
+            ? ` ${trade.realizedPnl >= 0 ? "+" : ""}${Math.round(trade.realizedPnl).toLocaleString(locale)}`
+            : "";
+
+        return {
+          time: trade.time as UTCTimestamp,
+          position: buy ? "belowBar" : "aboveBar",
+          // Pointing at the bar it happened on, in the direction of the
+          // trade, so side is readable without reading the text.
+          shape: buy ? "arrowUp" : "arrowDown",
+          color: buy ? COLORS.up : COLORS.down,
+          text: `${buy ? "B" : "S"} ${trade.quantity.toLocaleString(locale, {
+            maximumFractionDigits: 4,
+          })}${pnl}`,
+        } satisfies SeriesMarker<Time>;
+      });
+
+    if (markersRef.current) {
+      markersRef.current.setMarkers(markers);
+    } else {
+      markersRef.current = createSeriesMarkers(series, markers);
+    }
+  }, [trades, locale, chartStyle, markPrice]);
 
   useEffect(() => {
     const median = medianRef.current;

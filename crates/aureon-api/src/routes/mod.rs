@@ -8,6 +8,7 @@ pub mod exchanges;
 pub mod forecast;
 pub mod goals;
 pub mod health;
+pub mod holdings;
 pub mod instruments;
 pub mod market;
 pub mod meta;
@@ -165,6 +166,17 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
         .route("/api/v1/demo/session", delete(demo::end_session))
         .route("/api/v1/demo/mode", put(demo::set_mode))
         .route("/api/v1/sectors", get(search::list_sectors))
+        // The real book: holdings and dividends the user records themselves.
+        .route("/api/v1/holdings", get(holdings::list_holdings))
+        .route("/api/v1/holdings", post(holdings::save_holding))
+        .route("/api/v1/holdings/:id", delete(holdings::delete_holding))
+        .route(
+            "/api/v1/holdings/portfolio",
+            get(holdings::get_real_portfolio),
+        )
+        .route("/api/v1/dividends", get(holdings::list_dividends))
+        .route("/api/v1/dividends", post(holdings::save_dividend))
+        .route("/api/v1/dividends/:id", delete(holdings::delete_dividend))
         // Exchange connections: read-only API keys, and syncing from them.
         .route("/api/v1/exchanges", get(exchanges::list_venues))
         .route(

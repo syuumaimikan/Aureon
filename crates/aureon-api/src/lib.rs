@@ -34,7 +34,8 @@ use aureon_account::{
 use aureon_core::Timeframe;
 use aureon_data::{
     connect, run_migrations, seed_default_market_universe, DatabaseConfig, PostgresAccountStore,
-    PostgresCredentialStore, PostgresNotificationStore, PostgresStrategyStore, PostgresTaxStore,
+    PostgresCredentialStore, PostgresHoldingStore, PostgresNotificationStore,
+    PostgresStrategyStore, PostgresTaxStore,
 };
 use aureon_exchange::{
     credentials::Vault,
@@ -47,6 +48,7 @@ use aureon_market::{
 };
 use aureon_notify::{PushSender, VapidKey};
 use aureon_paper_trading::DEFAULT_INITIAL_CASH;
+use aureon_portfolio::store::{HoldingStore, InMemoryHoldingStore};
 use aureon_strategy::{InMemoryStrategyStore, StrategyStore};
 use aureon_tax::{ChainScanner, InMemoryTaxStore, TaxStore};
 use axum::Router;
@@ -165,6 +167,11 @@ pub async fn build_state(
         None => Arc::new(InMemoryCredentialStore::new()),
     };
 
+    let holdings: Arc<dyn HoldingStore> = match database_pool.as_ref() {
+        Some(pool) => Arc::new(PostgresHoldingStore::new(pool.clone())),
+        None => Arc::new(InMemoryHoldingStore::new()),
+    };
+
     // Exchange API keys are sealed under a key from configuration. Without one
     // there is nowhere safe to keep a credential, so connecting an exchange
     // refuses -- a missing setting must never quietly downgrade a secret to
@@ -254,6 +261,7 @@ pub async fn build_state(
         chain_scanner,
         exchange_keys,
         credential_vault,
+        holdings,
     }))
 }
 

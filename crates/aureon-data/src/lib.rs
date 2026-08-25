@@ -6,6 +6,7 @@ pub mod config;
 pub mod database;
 pub mod error;
 pub mod exchange;
+pub mod holdings;
 pub mod notifications;
 pub mod postgres;
 pub mod repository;
@@ -18,6 +19,7 @@ pub use config::DatabaseConfig;
 pub use database::{connect, run_migrations};
 pub use error::{DataError, Result};
 pub use exchange::PostgresCredentialStore;
+pub use holdings::PostgresHoldingStore;
 pub use notifications::PostgresNotificationStore;
 pub use postgres::{
     PostgresAnalysisRunRepository, PostgresBacktestRunRepository, PostgresCandleRepository,

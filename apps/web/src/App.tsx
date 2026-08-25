@@ -370,6 +370,29 @@ export const App: React.FC = () => {
       ? ((referencePrice - previousClose) / previousClose) * 100
       : null;
 
+  // Fills on the instrument currently shown, in the shape the chart marks.
+  // Filtered here rather than in the chart so the chart stays a renderer.
+  const chartTrades = useMemo(
+    () =>
+      (account?.orders ?? [])
+        .filter(
+          (order) =>
+            order.instrument.symbol.toUpperCase() ===
+            instrument.symbol.toUpperCase(),
+        )
+        .map((order) => ({
+          time: Math.floor(Date.parse(order.created_at) / 1000),
+          side: order.side,
+          price: order.price,
+          quantity: order.quantity,
+          // Zero means "this fill realised nothing", which is true of every
+          // opening trade -- so it is reported as absent rather than as 0,
+          // which would read as a break-even close.
+          realizedPnl: order.realized_pnl === 0 ? null : order.realized_pnl,
+        })),
+    [account?.orders, instrument.symbol],
+  );
+
   const instrumentLabel =
     language === "ja" && instrument.displayNameJa
       ? instrument.displayNameJa
@@ -697,6 +720,12 @@ export const App: React.FC = () => {
               symbol={instrument.symbol}
               timeframe={timeframe}
               drawingLabels={t.drawingTools}
+              chartStyle={
+                (appearanceDraft ?? user.account?.settings.appearance)
+                  ?.chart_style ?? "candles"
+              }
+              trades={chartTrades}
+              markPrice={referencePrice}
             />
 
             {showForecast && forecast && (

@@ -15,7 +15,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, TimeZone, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -41,6 +41,22 @@ pub trait PriceSource: Send + Sync {
     /// Returns [`TaxError::MissingPrice`] rather than a default when nothing
     /// is known: a report is better wrong-and-loud than wrong-and-quiet.
     fn price_at(&self, asset: &Asset, quote: &Asset, at: DateTime<Utc>) -> TaxResult<Decimal>;
+
+    /// The most recent price known, however old it is.
+    ///
+    /// # Why this is separate from [`Self::price_at`]
+    ///
+    /// They answer different questions. "What was BTC worth when this trade
+    /// happened" must refuse an observation from the wrong day, because the
+    /// answer would be wrong. "What is BTC worth now" wants the newest close
+    /// there is: it may be twenty hours old, but the alternative is reporting
+    /// that a holding has no value, which is a stronger and falser claim.
+    ///
+    /// Without this split, a daily-resolution table reports every crypto
+    /// holding as unpriced from 13:00 UTC until the next day's bar lands.
+    fn latest_price(&self, asset: &Asset, quote: &Asset) -> TaxResult<Decimal> {
+        self.price_at(asset, quote, Utc::now())
+    }
 
     /// The same lookup, with its provenance. Defaults to wrapping
     /// [`Self::price_at`] for sources that cannot say more.
@@ -195,7 +211,46 @@ impl PriceTable {
     }
 }
 
+impl PriceTable {
+    /// The newest observation for a pair, with its timestamp.
+    fn newest(&self, asset: &Asset, quote: &Asset) -> Option<(DateTime<Utc>, Decimal)> {
+        let series = self.series.get(&(asset.to_string(), quote.to_string()))?;
+        let (stamp, price) = series.iter().next_back()?;
+        Utc.timestamp_opt(*stamp, 0).single().map(|at| (at, *price))
+    }
+}
+
 impl PriceSource for PriceTable {
+    fn latest_price(&self, asset: &Asset, quote: &Asset) -> TaxResult<Decimal> {
+        if asset == quote {
+            return Ok(Decimal::ONE);
+        }
+
+        if let Some((_, price)) = self.newest(asset, quote) {
+            return Ok(price);
+        }
+
+        // The same single cross-rate hop `price_at` allows, for the common
+        // case of holding USDT prices and needing JPY.
+        for bridge in ["USDT", "USD", "BTC", "ETH"] {
+            let bridge = Asset::new(bridge);
+            if bridge == *asset || bridge == *quote {
+                continue;
+            }
+            if let (Some((_, left)), Some((_, right))) =
+                (self.newest(asset, &bridge), self.newest(&bridge, quote))
+            {
+                return Ok(left * right);
+            }
+        }
+
+        Err(TaxError::MissingPrice {
+            asset: asset.to_string(),
+            quote: quote.to_string(),
+            at: Utc::now(),
+        })
+    }
+
     fn price_at(&self, asset: &Asset, quote: &Asset, at: DateTime<Utc>) -> TaxResult<Decimal> {
         // An asset quoted in itself is 1, whatever the table says.
         if asset == quote {
@@ -320,6 +375,22 @@ impl LayeredPrices {
 }
 
 impl PriceSource for LayeredPrices {
+    fn latest_price(&self, asset: &Asset, quote: &Asset) -> TaxResult<Decimal> {
+        // Forwarded rather than inherited from the default, which would fall
+        // back to `price_at(now)` and reintroduce the staleness limit this
+        // method exists to step around.
+        for source in &self.sources {
+            if let Ok(price) = source.latest_price(asset, quote) {
+                return Ok(price);
+            }
+        }
+        Err(TaxError::MissingPrice {
+            asset: asset.to_string(),
+            quote: quote.to_string(),
+            at: Utc::now(),
+        })
+    }
+
     fn price_at(&self, asset: &Asset, quote: &Asset, at: DateTime<Utc>) -> TaxResult<Decimal> {
         for source in &self.sources {
             if let Ok(price) = source.price_at(asset, quote, at) {

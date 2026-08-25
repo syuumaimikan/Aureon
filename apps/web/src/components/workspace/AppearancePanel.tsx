@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import { LANGUAGES, type SupportedLanguage } from "../../i18n";
 import {
   Appearance,
+  CHART_STYLES,
   Density,
   PriceColors,
   Theme,
@@ -15,24 +16,14 @@ const DENSITIES: Density[] = ["comfortable", "compact"];
 const PRICE_COLORS: PriceColors[] = ["green_up", "red_up", "colorblind"];
 
 /** Panels the user can reorder or hide, in their default order. */
-const PANELS = [
-  "ai",
-  "trade",
-  "portfolio",
-  "alerts",
-  "watchlist",
-  "goals",
-  "bots",
-  "plugins",
-  "backtest",
-  "wire",
-  "news",
-  "appearance",
-  "tax",
-  "cryptoHoldings",
-  "cryptoImport",
-  "cryptoTransactions",
-] as const;
+/**
+ * The panels the sidebar actually draws.
+ *
+ * Only these, because ordering and hiding apply to the sidebar and nothing
+ * else. Listing a panel that now lives on My Page would offer a control that
+ * silently does nothing — worse than not offering it.
+ */
+const PANELS = ["ai", "trade", "bots", "backtest", "wire", "news"] as const;
 
 interface AppearancePanelProps {
   account: Account | null;
@@ -269,6 +260,21 @@ export const AppearancePanel: React.FC<AppearancePanelProps> = ({
           />
           {labels.showVolume}
         </label>
+      </div>
+
+      <h4>{labels.chartStyle}</h4>
+      <p className="muted small">{labels.chartStyleHint}</p>
+      <div className="chip-row">
+        {CHART_STYLES.map((style) => (
+          <button
+            key={style}
+            type="button"
+            className={`chip ${draft.chart_style === style ? "chip--active" : ""}`}
+            onClick={() => patch({ chart_style: style })}
+          >
+            {labels[`chartStyle_${style}`] ?? style}
+          </button>
+        ))}
       </div>
 
       <h4>{labels.panels}</h4>

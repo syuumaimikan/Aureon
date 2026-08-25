@@ -2,10 +2,12 @@ import React, { useState } from "react";
 
 import { AlertsPanel } from "../components/workspace/AlertsPanel";
 import { AppearancePanel } from "../components/workspace/AppearancePanel";
+import { CryptoChartsPanel } from "../components/crypto/CryptoChartsPanel";
 import { CryptoPortfolioPanel } from "../components/crypto/CryptoPortfolioPanel";
 import { ExchangePanel } from "../components/account/ExchangePanel";
 import { GoalPanel } from "../components/workspace/GoalPanel";
 import { HoldingsBreakdown } from "../components/account/HoldingsBreakdown";
+import { RealHoldingsPanel } from "../components/account/RealHoldingsPanel";
 import { ImportPanel } from "../components/crypto/ImportPanel";
 import { PluginPanel } from "../components/workspace/PluginPanel";
 import { TaxPanel } from "../components/crypto/TaxPanel";
@@ -145,20 +147,12 @@ export const MyPageScene: React.FC<Props> = ({
                 />
               </>
             ) : (
-              // Said plainly rather than shown as an empty portfolio. A zeroed
-              // live book would read as "you hold nothing", which is a claim
-              // this cannot make -- it has not been told where to look.
-              <section className="panel">
-                <h2 className="panel__title">{t.myPage.liveAssets}</h2>
-                <p className="muted">{t.myPage.liveAssetsUnavailable}</p>
-                <button
-                  type="button"
-                  className="button button--ghost"
-                  onClick={() => setSection("connections")}
-                >
-                  {t.myPage.sections.connections}
-                </button>
-              </section>
+              <RealHoldingsPanel
+                signedIn={signedIn}
+                locale={locale}
+                labels={t.realHoldings}
+                onSelectSymbol={onSelectSymbol}
+              />
             )}
           </>
         )}
@@ -171,6 +165,13 @@ export const MyPageScene: React.FC<Props> = ({
               locale={locale}
               reloadKey={cryptoRevision}
               labels={t.cryptoTax}
+            />
+            <CryptoChartsPanel
+              signedIn={signedIn}
+              locale={locale}
+              language={contentLanguage}
+              reloadKey={cryptoRevision}
+              labels={t.cryptoCharts}
             />
             <CryptoPortfolioPanel
               signedIn={signedIn}

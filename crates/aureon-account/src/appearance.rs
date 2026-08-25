@@ -104,6 +104,83 @@ pub struct Appearance {
     /// Show volume bars by default.
     #[serde(default = "default_true")]
     pub show_volume: bool,
+    /// How the price series is drawn.
+    #[serde(default)]
+    pub chart_style: ChartStyle,
+}
+
+/// How the price series is drawn.
+///
+/// Candles are the default because they carry four numbers per bar and this
+/// is a trading app. The others are here because they are genuinely better
+/// for different questions: a line is easier to read a long trend from, and
+/// an area suits a glance at a portfolio's shape more than an OHLC bar does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ChartStyle {
+    #[default]
+    Candles,
+    /// Open-high-low-close bars: the same four numbers, less ink.
+    Bars,
+    /// Candles drawn as outlines, so a dense chart stays legible.
+    HollowCandles,
+    /// Close only.
+    Line,
+    /// Close, with the area beneath it filled.
+    Area,
+    /// Close, coloured by whether it is above or below the first value.
+    Baseline,
+}
+
+impl ChartStyle {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Candles => "candles",
+            Self::Bars => "bars",
+            Self::HollowCandles => "hollow_candles",
+            Self::Line => "line",
+            Self::Area => "area",
+            Self::Baseline => "baseline",
+        }
+    }
+
+    /// Whether the style shows more than the close.
+    ///
+    /// A line chart cannot show a wick, so anything that depends on the high
+    /// and low of a bar — a candle-pattern annotation, say — has nothing to
+    /// attach to and should say so rather than drawing on the close.
+    pub fn shows_ohlc(self) -> bool {
+        matches!(self, Self::Candles | Self::Bars | Self::HollowCandles)
+    }
+
+    pub fn all() -> [Self; 6] {
+        [
+            Self::Candles,
+            Self::Bars,
+            Self::HollowCandles,
+            Self::Line,
+            Self::Area,
+            Self::Baseline,
+        ]
+    }
+}
+
+impl std::str::FromStr for ChartStyle {
+    type Err = String;
+
+    // Fully qualified: the crate has its own `Result` alias in scope, and the
+    // trait wants the std one.
+    fn from_str(value: &str) -> std::result::Result<Self, Self::Err> {
+        match value.trim().to_lowercase().replace('-', "_").as_str() {
+            "candles" | "candlestick" => Ok(Self::Candles),
+            "bars" | "ohlc" => Ok(Self::Bars),
+            "hollow_candles" | "hollow" => Ok(Self::HollowCandles),
+            "line" => Ok(Self::Line),
+            "area" => Ok(Self::Area),
+            "baseline" => Ok(Self::Baseline),
+            other => Err(format!("'{other}' is not a chart style")),
+        }
+    }
 }
 
 fn default_accent() -> String {
@@ -134,6 +211,7 @@ impl Default for Appearance {
             font_size: default_font_size(),
             show_forecast: true,
             show_volume: true,
+            chart_style: ChartStyle::default(),
         }
     }
 }
@@ -359,11 +437,74 @@ mod tests {
             font_size: 16,
             show_forecast: false,
             show_volume: false,
+            chart_style: ChartStyle::Line,
         };
         let json = serde_json::to_string(&appearance).unwrap();
         assert_eq!(
             serde_json::from_str::<Appearance>(&json).unwrap(),
             appearance
+        );
+    }
+}
+
+#[cfg(test)]
+mod chart_style_tests {
+    use super::*;
+
+    #[test]
+    fn candles_are_the_default() {
+        // Four numbers per bar, in a trading app.
+        assert_eq!(ChartStyle::default(), ChartStyle::Candles);
+        assert_eq!(Appearance::default().chart_style, ChartStyle::Candles);
+    }
+
+    #[test]
+    fn settings_saved_before_this_existed_still_load() {
+        // An older row has no `chart_style`. Failing to parse it would lock a
+        // user out of their own appearance settings entirely.
+        let restored: Appearance = serde_json::from_str("{}").unwrap();
+        assert_eq!(restored.chart_style, ChartStyle::Candles);
+    }
+
+    #[test]
+    fn every_style_round_trips_through_its_name() {
+        for style in ChartStyle::all() {
+            assert_eq!(style.as_str().parse::<ChartStyle>(), Ok(style));
+        }
+    }
+
+    #[test]
+    fn the_names_a_client_might_send_are_accepted() {
+        assert_eq!("candlestick".parse::<ChartStyle>(), Ok(ChartStyle::Candles));
+        assert_eq!("OHLC".parse::<ChartStyle>(), Ok(ChartStyle::Bars));
+        assert_eq!(
+            "hollow-candles".parse::<ChartStyle>(),
+            Ok(ChartStyle::HollowCandles)
+        );
+        assert!("pie".parse::<ChartStyle>().is_err());
+    }
+
+    #[test]
+    fn only_the_bar_styles_carry_a_high_and_a_low() {
+        // A line has no wick, so anything anchored to a bar's extremes has
+        // nothing to attach to and must say so rather than using the close.
+        for style in [
+            ChartStyle::Candles,
+            ChartStyle::Bars,
+            ChartStyle::HollowCandles,
+        ] {
+            assert!(style.shows_ohlc(), "{style:?}");
+        }
+        for style in [ChartStyle::Line, ChartStyle::Area, ChartStyle::Baseline] {
+            assert!(!style.shows_ohlc(), "{style:?}");
+        }
+    }
+
+    #[test]
+    fn a_style_serialises_in_snake_case() {
+        assert_eq!(
+            serde_json::to_string(&ChartStyle::HollowCandles).unwrap(),
+            "\"hollow_candles\""
         );
     }
 }

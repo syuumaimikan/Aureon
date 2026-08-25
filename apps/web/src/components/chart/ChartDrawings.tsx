@@ -15,7 +15,14 @@ import {
 
 interface Props {
   chart: IChartApi | null;
-  series: ISeriesApi<"Candlestick"> | null;
+  /**
+   * Any price series. Only `priceToCoordinate` and `coordinateToPrice` are
+   * used, which every series type provides — so a line chart carries drawings
+   * exactly as a candlestick one does.
+   */
+  series: ISeriesApi<
+    "Candlestick" | "Bar" | "Line" | "Area" | "Baseline"
+  > | null;
   drawings: Drawing[];
   /** `null` means the pointer pans the chart instead of drawing. */
   tool: DrawingKind | null;

@@ -6,6 +6,7 @@ use aureon_ml::CustomModelRegistry;
 use aureon_news::LiveFeedClient;
 use aureon_notify::PushSender;
 use aureon_paper_trading::PaperAccount;
+use aureon_portfolio::store::HoldingStore;
 use aureon_strategy::{FinancialGoal, StrategyStore};
 use aureon_tax::{ChainScanner, TaxStore};
 use chrono::{DateTime, Utc};
@@ -90,6 +91,8 @@ pub struct AppState {
     pub chain_scanner: Option<Arc<dyn ChainScanner>>,
     /// Connected exchange API keys, sealed.
     pub exchange_keys: Arc<dyn CredentialStore>,
+    /// What the user actually owns, outside the demo book.
+    pub holdings: Arc<dyn HoldingStore>,
     /// The key exchange credentials are sealed under.
     ///
     /// `None` when `AUREON_CREDENTIAL_KEY` is unset. Connecting an exchange
@@ -126,6 +129,7 @@ pub struct AppStateConfig {
     pub chain_scanner: Option<Arc<dyn ChainScanner>>,
     pub exchange_keys: Arc<dyn CredentialStore>,
     pub credential_vault: Option<Arc<Vault>>,
+    pub holdings: Arc<dyn HoldingStore>,
 }
 
 impl AppState {
@@ -161,6 +165,7 @@ impl AppState {
             chain_scanner: config.chain_scanner,
             exchange_keys: config.exchange_keys,
             credential_vault: config.credential_vault,
+            holdings: config.holdings,
         })
     }
 }

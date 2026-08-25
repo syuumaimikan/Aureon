@@ -55,7 +55,26 @@ export interface Appearance {
   font_size: number;
   show_forecast: boolean;
   show_volume: boolean;
+  /** How the price series is drawn. */
+  chart_style: ChartStyle;
 }
+
+export type ChartStyle =
+  | "candles"
+  | "bars"
+  | "hollow_candles"
+  | "line"
+  | "area"
+  | "baseline";
+
+export const CHART_STYLES: ChartStyle[] = [
+  "candles",
+  "bars",
+  "hollow_candles",
+  "line",
+  "area",
+  "baseline",
+];
 
 export interface AccountSettings {
   /** UI language. The server validates this against its own list. */

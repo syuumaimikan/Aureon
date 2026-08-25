@@ -116,11 +116,36 @@ impl Portfolio {
 /// Holdings that round to nothing are dropped: an exchange leaves dust behind
 /// after most trades, and a list padded with a hundred rows of 0.00000001 is
 /// one nobody reads.
+/// Value a book at its most recent known prices.
+///
+/// Distinct from [`value_at`] because the two ask different questions. A
+/// historical valuation must refuse an observation from the wrong day; a
+/// live one wants the newest close there is, even a stale one — reporting
+/// that a holding has no value is a stronger and falser claim than reporting
+/// it at yesterday's close.
+pub fn value_now(
+    holdings: &BTreeMap<String, Holding>,
+    base: &Asset,
+    prices: &dyn PriceSource,
+) -> Portfolio {
+    value_inner(holdings, base, prices, Utc::now(), true)
+}
+
 pub fn value_at(
     holdings: &BTreeMap<String, Holding>,
     base: &Asset,
     prices: &dyn PriceSource,
     as_of: DateTime<Utc>,
+) -> Portfolio {
+    value_inner(holdings, base, prices, as_of, false)
+}
+
+fn value_inner(
+    holdings: &BTreeMap<String, Holding>,
+    base: &Asset,
+    prices: &dyn PriceSource,
+    as_of: DateTime<Utc>,
+    latest: bool,
 ) -> Portfolio {
     /// Below this, a holding is exchange dust rather than a position.
     const DUST: &str = "0.00000001";
@@ -141,7 +166,11 @@ pub fn value_at(
         let unit_cost = holding.average_cost();
         total_cost += holding.cost;
 
-        let priced = prices.price_at(&holding.asset, base, as_of).ok();
+        let priced = if latest {
+            prices.latest_price(&holding.asset, base).ok()
+        } else {
+            prices.price_at(&holding.asset, base, as_of).ok()
+        };
         let value = priced.map(|price| price * holding.quantity);
 
         if let Some(value) = value {
@@ -443,5 +472,80 @@ mod tests {
         );
         assert_eq!(portfolio.positions[0].unrealized_pct, None);
         assert_eq!(portfolio.positions[0].unrealized, Some(dec!(600000)));
+    }
+}
+
+#[cfg(test)]
+mod latest_price_tests {
+    use super::*;
+    use crate::price::{PriceTable, Resolution};
+    use chrono::TimeZone;
+
+    fn book(asset: &str, quantity: &str, cost: &str) -> BTreeMap<String, Holding> {
+        let mut holdings = BTreeMap::new();
+        holdings.insert(
+            asset.to_string(),
+            Holding {
+                asset: Asset::new(asset),
+                quantity: quantity.parse().unwrap(),
+                cost: cost.parse().unwrap(),
+            },
+        );
+        holdings
+    }
+
+    /// A daily table whose newest close is this morning's.
+    fn daily_table() -> PriceTable {
+        let mut table = PriceTable::new("test").with_resolution(Resolution::Daily);
+        let midnight = Utc::now().date_naive().and_hms_opt(0, 0, 0).unwrap();
+        table.insert(
+            &Asset::new("BTC"),
+            &Asset::new("JPY"),
+            Utc.from_utc_datetime(&midnight),
+            "12000000".parse().unwrap(),
+        );
+        table
+    }
+
+    #[test]
+    fn a_live_valuation_uses_this_mornings_close_all_day() {
+        // The bug this exists for: with a 13-hour tolerance, every crypto
+        // holding read as unpriced from 13:00 UTC until the next bar landed,
+        // so the portfolio reported zero value for most of the day.
+        let table = daily_table();
+        let holdings = book("BTC", "0.5", "4000000");
+
+        let portfolio = value_now(&holdings, &Asset::new("JPY"), &table);
+
+        assert!(
+            portfolio.unpriced.is_empty(),
+            "reported unpriced: {:?}",
+            portfolio.unpriced
+        );
+        assert_eq!(portfolio.total_value, "6000000".parse::<Decimal>().unwrap());
+    }
+
+    #[test]
+    fn a_historical_valuation_still_refuses_a_price_from_the_wrong_day() {
+        // The other half of the split: reaching across days would answer
+        // "what was this worth then" with a number from a different day.
+        let table = daily_table();
+        let holdings = book("BTC", "0.5", "4000000");
+        let long_ago = Utc::now() - chrono::Duration::days(30);
+
+        let portfolio = value_at(&holdings, &Asset::new("JPY"), &table, long_ago);
+
+        assert_eq!(portfolio.unpriced, vec!["BTC".to_string()]);
+        assert_eq!(portfolio.total_value, Decimal::ZERO);
+    }
+
+    #[test]
+    fn an_asset_with_no_observation_at_all_is_still_unpriced() {
+        // "Newest available" must not become "any number at all".
+        let table = daily_table();
+        let holdings = book("DOGE", "100", "5000");
+
+        let portfolio = value_now(&holdings, &Asset::new("JPY"), &table);
+        assert_eq!(portfolio.unpriced, vec!["DOGE".to_string()]);
     }
 }
