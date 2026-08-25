@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AreaSeries,
   CandlestickSeries,
@@ -12,6 +12,14 @@ import {
 } from "lightweight-charts";
 
 import type { Candle, ChartForecast } from "../../services/trading";
+import { ChartDrawings } from "./ChartDrawings";
+import { DrawingToolbar, type DrawingToolbarLabels } from "./DrawingToolbar";
+import {
+  loadDrawings,
+  saveDrawings,
+  type Drawing,
+  type DrawingKind,
+} from "./drawings";
 
 /**
  * A TradingView-style price chart with the AI's projection drawn as a
@@ -55,6 +63,13 @@ export interface TradingChartProps {
   /** Locale for axis labels and tooltips. */
   locale: string;
   onCrosshairMove?: (price: number | null) => void;
+  /**
+   * Drawings are stored against this pair. A trendline drawn on a daily
+   * chart is not a statement about the 5-minute chart.
+   */
+  symbol?: string;
+  timeframe?: string;
+  drawingLabels?: DrawingToolbarLabels;
 }
 
 const COLORS = {
@@ -135,6 +150,9 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   height = 460,
   locale,
   onCrosshairMove,
+  symbol,
+  timeframe,
+  drawingLabels,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -153,6 +171,69 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   // rather than through state: the crosshair fires on every mouse move, and a
   // re-render per pixel would make the chart stutter.
   const tooltipRef = useRef<HTMLDivElement>(null);
+
+  // Drawings, and which tool is placing them. `chartReady` exists only to
+  // re-render once the chart object is available -- the overlay needs it to
+  // convert coordinates, and a ref alone would not trigger that render.
+  const [chartReady, setChartReady] = useState(false);
+  const [tool, setTool] = useState<DrawingKind | null>(null);
+  const [drawingColor, setDrawingColor] = useState("#f0b90b");
+  const [drawings, setDrawings] = useState<Drawing[]>([]);
+  const [selectedDrawing, setSelectedDrawing] = useState<string | null>(null);
+
+  const drawingScope = symbol && timeframe ? { symbol, timeframe } : null;
+
+  // Bumped whenever the candles are replaced, so the overlay repaints against
+  // the new series rather than against coordinates that no longer resolve.
+  const dataRevision =
+    candles.length === 0
+      ? 0
+      : candles.length +
+        Date.parse(candles[candles.length - 1].timestamp);
+
+  // Reloaded whenever the pair changes, so switching symbols swaps the
+  // drawings rather than carrying one chart's annotations onto another's.
+  useEffect(() => {
+    if (!drawingScope) {
+      setDrawings([]);
+      return;
+    }
+    setDrawings(loadDrawings(drawingScope.symbol, drawingScope.timeframe));
+    setSelectedDrawing(null);
+  }, [drawingScope?.symbol, drawingScope?.timeframe]);
+
+  const persist = useCallback(
+    (next: Drawing[]) => {
+      setDrawings(next);
+      if (drawingScope) {
+        saveDrawings(drawingScope.symbol, drawingScope.timeframe, next);
+      }
+    },
+    [drawingScope?.symbol, drawingScope?.timeframe],
+  );
+
+  // Delete removes the selected drawing. Bound on the window rather than the
+  // canvas because the canvas only takes focus while a tool is active, and a
+  // user who has just clicked a line expects Delete to work.
+  useEffect(() => {
+    if (!selectedDrawing) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      // Not while typing: Delete in a text field means something else.
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+
+      if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        persist(drawings.filter((entry) => entry.id !== selectedDrawing));
+        setSelectedDrawing(null);
+      } else if (event.key === "Escape") {
+        setSelectedDrawing(null);
+        setTool(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedDrawing, drawings, persist]);
 
   // Chart creation is deliberately separate from data updates: recreating the
   // chart on every data refresh would reset the user's pan and zoom.
@@ -186,6 +267,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
     });
 
     chartRef.current = chart;
+    setChartReady(true);
 
     priceSeriesRef.current = chart.addSeries(CandlestickSeries, {
       upColor: COLORS.up,
@@ -323,6 +405,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
     return () => {
       chart.remove();
       chartRef.current = null;
+      setChartReady(false);
       priceSeriesRef.current = null;
       volumeSeriesRef.current = null;
       forecastCandlesRef.current = null;
@@ -475,12 +558,50 @@ export const TradingChart: React.FC<TradingChartProps> = ({
 
   return (
     <div className="trading-chart-wrap" style={{ width: "100%", height }}>
+      {drawingLabels && drawingScope && (
+        <DrawingToolbar
+          tool={tool}
+          color={drawingColor}
+          hasSelection={selectedDrawing !== null}
+          count={drawings.length}
+          labels={drawingLabels}
+          onToolChange={setTool}
+          onColorChange={setDrawingColor}
+          onDeleteSelected={() => {
+            persist(drawings.filter((entry) => entry.id !== selectedDrawing));
+            setSelectedDrawing(null);
+          }}
+          onClearAll={() => {
+            persist([]);
+            setSelectedDrawing(null);
+          }}
+        />
+      )}
       <div
         ref={containerRef}
         className="trading-chart"
         style={{ width: "100%", height: "100%" }}
         data-testid="trading-chart"
       />
+      {drawingScope && (
+        <ChartDrawings
+          chart={chartReady ? chartRef.current : null}
+          series={chartReady ? priceSeriesRef.current : null}
+          drawings={drawings}
+          tool={tool}
+          color={drawingColor}
+          selectedId={selectedDrawing}
+          locale={locale}
+          revision={dataRevision}
+          onCommit={(drawing) => {
+            persist([...drawings, drawing]);
+            setSelectedDrawing(drawing.id);
+            // The tool stays selected, so several lines can be drawn in a
+            // row without reaching for the toolbar between each.
+          }}
+          onSelect={setSelectedDrawing}
+        />
+      )}
       {/* Positioned by the crosshair handler, which writes straight to the
           node — a re-render per mouse move would make the chart stutter. */}
       <div ref={tooltipRef} className="chart-tooltip" style={{ display: "none" }} />

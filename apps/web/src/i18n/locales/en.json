@@ -678,5 +678,19 @@
     "endRun": "End run",
     "confirmEnd": "End this run? The target is cleared and you will be asked to set a new one.",
     "switching": "…"
+  },
+  "drawingTools": {
+    "cursor": "Cursor (Esc)",
+    "trendline": "Trend line",
+    "horizontal": "Horizontal line",
+    "vertical": "Vertical line",
+    "ray": "Ray",
+    "rectangle": "Rectangle",
+    "fibonacci": "Fibonacci retracement",
+    "label": "Marker",
+    "deleteSelected": "Delete selected (Del)",
+    "clearAll": "Clear all drawings",
+    "confirmClear": "Remove every drawing on this chart? There is no undo.",
+    "color": "Colour"
   }
 }

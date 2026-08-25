@@ -2227,3 +2227,98 @@ a.wire-item__headline:hover {
     padding: 16px 10px 68px;
   }
 }
+
+/* -------------------------------------------------------- chart drawings */
+
+.trading-chart-wrap {
+  position: relative;
+}
+
+.chart-drawings {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* Above the chart canvas but below the tooltip, which must stay readable
+     over a drawing. */
+  z-index: 2;
+}
+
+.drawing-toolbar {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(11, 16, 23, 0.92);
+  backdrop-filter: blur(4px);
+}
+
+.drawing-toolbar__item {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.drawing-toolbar__item:hover:not(:disabled) {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.drawing-toolbar__item.is-active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.drawing-toolbar__item:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.drawing-toolbar__divider {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  margin: 0 3px;
+}
+
+.drawing-toolbar__colors {
+  display: flex;
+  gap: 3px;
+}
+
+.drawing-toolbar__swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.drawing-toolbar__swatch.is-active {
+  border-color: var(--text);
+}
+
+@media (max-width: 720px) {
+  /* The toolbar covers too much of a phone-sized chart to be worth it, and
+     drawing accurately with a fingertip does not work anyway. */
+  .drawing-toolbar {
+    display: none;
+  }
+}

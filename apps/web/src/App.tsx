@@ -694,6 +694,9 @@ export const App: React.FC = () => {
               showVolume={showVolume}
               locale={locale}
               height={480}
+              symbol={instrument.symbol}
+              timeframe={timeframe}
+              drawingLabels={t.drawingTools}
             />
 
             {showForecast && forecast && (

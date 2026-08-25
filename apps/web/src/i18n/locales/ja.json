@@ -678,5 +678,19 @@
     "endRun": "終了",
     "confirmEnd": "この回を終了しますか？目標は削除され、新しい目標の設定を求められます。",
     "switching": "…"
+  },
+  "drawingTools": {
+    "cursor": "カーソル (Esc)",
+    "trendline": "トレンドライン",
+    "horizontal": "水平線",
+    "vertical": "垂直線",
+    "ray": "レイ",
+    "rectangle": "矩形",
+    "fibonacci": "フィボナッチ・リトレースメント",
+    "label": "マーカー",
+    "deleteSelected": "選択中を削除 (Del)",
+    "clearAll": "すべて削除",
+    "confirmClear": "このチャートの描画をすべて削除しますか？元に戻せません。",
+    "color": "色"
   }
 }
