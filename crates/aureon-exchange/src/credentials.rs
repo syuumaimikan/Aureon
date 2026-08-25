@@ -49,7 +49,10 @@ impl std::fmt::Debug for Credentials {
             .debug_struct("Credentials")
             .field("key", &mask(&self.key))
             .field("secret", &"<redacted>")
-            .field("passphrase", &self.passphrase.as_ref().map(|_| "<redacted>"))
+            .field(
+                "passphrase",
+                &self.passphrase.as_ref().map(|_| "<redacted>"),
+            )
             .finish()
     }
 }
@@ -69,8 +72,7 @@ impl Credentials {
         // authentication error rather than the real cause.
         if key.len() < 16 || secret.len() < 16 {
             return Err(ExchangeError::Credentials(
-                "that key or secret looks truncated — check the whole value was pasted"
-                    .to_string(),
+                "that key or secret looks truncated — check the whole value was pasted".to_string(),
             ));
         }
 

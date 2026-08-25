@@ -20,8 +20,8 @@ type HmacSha256 = Hmac<Sha256>;
 /// bitFlyer wants hex, OKX wants base64. Getting it wrong looks identical to
 /// a wrong secret.
 pub fn hmac_hex(secret: &str, message: &str) -> String {
-    let mut mac = HmacSha256::new_from_slice(secret.as_bytes())
-        .expect("HMAC accepts a key of any length");
+    let mut mac =
+        HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts a key of any length");
     mac.update(message.as_bytes());
     mac.finalize()
         .into_bytes()
@@ -33,8 +33,8 @@ pub fn hmac_hex(secret: &str, message: &str) -> String {
 /// Base64-encoded HMAC-SHA256, for the venues that want it that way.
 pub fn hmac_base64(secret: &str, message: &str) -> String {
     use base64::Engine;
-    let mut mac = HmacSha256::new_from_slice(secret.as_bytes())
-        .expect("HMAC accepts a key of any length");
+    let mut mac =
+        HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts a key of any length");
     mac.update(message.as_bytes());
     base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes())
 }
@@ -51,7 +51,12 @@ pub fn binance_payload(query: &str) -> String {
 /// What bitFlyer signs: timestamp + method + path + body.
 ///
 /// Concatenated with no separators, and the path includes the query string.
-pub fn bitflyer_payload(timestamp: &str, method: &str, path_with_query: &str, body: &str) -> String {
+pub fn bitflyer_payload(
+    timestamp: &str,
+    method: &str,
+    path_with_query: &str,
+    body: &str,
+) -> String {
     format!("{timestamp}{method}{path_with_query}{body}")
 }
 
@@ -146,10 +151,20 @@ mod tests {
     fn okx_and_bitflyer_build_the_same_string_but_encode_it_differently() {
         // The payloads coincide; the encodings do not, and mixing them up
         // looks exactly like a wrong secret.
-        let payload = okx_payload("2026-03-01T00:00:00.000Z", "GET", "/api/v5/account/bills", "");
+        let payload = okx_payload(
+            "2026-03-01T00:00:00.000Z",
+            "GET",
+            "/api/v5/account/bills",
+            "",
+        );
         assert_eq!(
             payload,
-            bitflyer_payload("2026-03-01T00:00:00.000Z", "GET", "/api/v5/account/bills", "")
+            bitflyer_payload(
+                "2026-03-01T00:00:00.000Z",
+                "GET",
+                "/api/v5/account/bills",
+                ""
+            )
         );
         assert_ne!(hmac_hex("s", &payload), hmac_base64("s", &payload));
     }
@@ -157,7 +172,11 @@ mod tests {
     #[test]
     fn coincheck_signs_the_full_url_not_just_the_path() {
         assert_eq!(
-            coincheck_payload("1700000000", "https://coincheck.com/api/exchange/orders/transactions", ""),
+            coincheck_payload(
+                "1700000000",
+                "https://coincheck.com/api/exchange/orders/transactions",
+                ""
+            ),
             "1700000000https://coincheck.com/api/exchange/orders/transactions"
         );
     }
@@ -182,7 +201,10 @@ mod tests {
     #[test]
     fn one_changed_byte_changes_the_whole_signature() {
         assert_ne!(hmac_hex("secret", "a=1&b=2"), hmac_hex("secret", "a=1&b=3"));
-        assert_ne!(hmac_hex("secret", "a=1&b=2"), hmac_hex("secret2", "a=1&b=2"));
+        assert_ne!(
+            hmac_hex("secret", "a=1&b=2"),
+            hmac_hex("secret2", "a=1&b=2")
+        );
         // Parameter order is part of what is signed, so reordering after
         // signing breaks the request.
         assert_ne!(hmac_hex("secret", "a=1&b=2"), hmac_hex("secret", "b=2&a=1"));

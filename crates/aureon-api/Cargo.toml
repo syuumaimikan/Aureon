@@ -34,6 +34,7 @@ aureon-notify = { path = "../aureon-notify" }
 aureon-ml = { path = "../aureon-ml" }
 aureon-strategy = { path = "../aureon-strategy" }
 aureon-tax = { path = "../aureon-tax" }
+aureon-exchange = { path = "../aureon-exchange" }
 tokio.workspace = true
 axum.workspace = true
 tower-http.workspace = true

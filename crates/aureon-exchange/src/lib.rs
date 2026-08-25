@@ -16,10 +16,12 @@
 pub mod credentials;
 pub mod error;
 pub mod signing;
+pub mod store;
 pub mod sync;
 pub mod venues;
 
 pub use credentials::{CredentialSummary, Credentials, Vault};
 pub use error::{ExchangeError, Result};
+pub use store::{CredentialStore, InMemoryCredentialStore, StoredCredential};
 pub use sync::{ExchangeConnector, SyncOutcome};
 pub use venues::{connector_for, supported, VenueInfo};

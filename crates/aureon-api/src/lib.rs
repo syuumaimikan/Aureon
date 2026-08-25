@@ -33,7 +33,11 @@ use aureon_account::{
 use aureon_core::Timeframe;
 use aureon_data::{
     connect, run_migrations, seed_default_market_universe, DatabaseConfig, PostgresAccountStore,
-    PostgresNotificationStore, PostgresStrategyStore, PostgresTaxStore,
+    PostgresCredentialStore, PostgresNotificationStore, PostgresStrategyStore, PostgresTaxStore,
+};
+use aureon_exchange::{
+    credentials::Vault,
+    store::{CredentialStore, InMemoryCredentialStore},
 };
 use aureon_market::EtherscanScanner;
 use aureon_market::{
@@ -155,6 +159,31 @@ pub async fn build_state(
         }
     };
 
+    let exchange_keys: Arc<dyn CredentialStore> = match database_pool.as_ref() {
+        Some(pool) => Arc::new(PostgresCredentialStore::new(pool.clone())),
+        None => Arc::new(InMemoryCredentialStore::new()),
+    };
+
+    // Exchange API keys are sealed under a key from configuration. Without one
+    // there is nowhere safe to keep a credential, so connecting an exchange
+    // refuses -- a missing setting must never quietly downgrade a secret to
+    // plaintext at rest.
+    let credential_vault: Option<Arc<Vault>> = match std::env::var("AUREON_CREDENTIAL_KEY") {
+        Ok(secret) => match Vault::from_secret(&secret) {
+            Ok(vault) => Some(Arc::new(vault)),
+            Err(error) => {
+                tracing::warn!(%error, "AUREON_CREDENTIAL_KEY is unusable; exchange connections are off");
+                None
+            }
+        },
+        Err(_) => {
+            tracing::info!(
+                "exchange connections are off; set AUREON_CREDENTIAL_KEY (32+ characters)                  to allow API keys to be stored sealed. CSV import is unaffected."
+            );
+            None
+        }
+    };
+
     // Wallet scanning needs an explorer key. Without one the endpoints report
     // that plainly rather than failing with an authentication error the user
     // cannot act on. CSV import is unaffected either way.
@@ -222,6 +251,8 @@ pub async fn build_state(
         push,
         tax_store,
         chain_scanner,
+        exchange_keys,
+        credential_vault,
     }))
 }
 

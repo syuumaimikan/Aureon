@@ -136,7 +136,9 @@ mod tests {
     fn an_outcome_with_skipped_entries_is_not_complete() {
         let mut outcome = SyncOutcome::default();
         assert!(outcome.is_complete());
-        outcome.skipped.push("a lending entry with no counterparty".to_string());
+        outcome
+            .skipped
+            .push("a lending entry with no counterparty".to_string());
         assert!(!outcome.is_complete());
     }
 }

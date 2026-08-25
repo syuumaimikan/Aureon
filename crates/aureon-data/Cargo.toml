@@ -10,6 +10,7 @@ aureon-account = { path = "../aureon-account" }
 aureon-strategy = { path = "../aureon-strategy" }
 aureon-tax = { path = "../aureon-tax" }
 aureon-core = { path = "../aureon-core" }
+aureon-exchange = { path = "../aureon-exchange" }
 aureon-market = { path = "../aureon-market" }
 aureon-paper-trading = { path = "../aureon-paper-trading" }
 aureon-portfolio = { path = "../aureon-portfolio" }

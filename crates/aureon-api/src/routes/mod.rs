@@ -3,6 +3,7 @@ pub mod analysis;
 pub mod backtest;
 pub mod calendar;
 pub mod dashboard;
+pub mod exchanges;
 pub mod forecast;
 pub mod goals;
 pub mod health;
@@ -157,6 +158,21 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
         .route("/api/v1/plugins/review", post(plugins::review_plugin))
         .route("/api/v1/plugins/export", post(plugins::export_plugin))
         .route("/api/v1/plugins/:id", delete(plugins::uninstall_plugin))
+        // Exchange connections: read-only API keys, and syncing from them.
+        .route("/api/v1/exchanges", get(exchanges::list_venues))
+        .route(
+            "/api/v1/exchanges/connections",
+            get(exchanges::list_connections),
+        )
+        .route("/api/v1/exchanges/connections", post(exchanges::connect))
+        .route(
+            "/api/v1/exchanges/connections/:exchange/:label",
+            delete(exchanges::disconnect),
+        )
+        .route(
+            "/api/v1/exchanges/connections/:exchange/:label/sync",
+            post(exchanges::sync),
+        )
         // Crypto tax: history, cost basis, portfolio, filing figures.
         .route("/api/v1/crypto/transactions", get(tax::list_transactions))
         .route("/api/v1/crypto/transactions", post(tax::save_transaction))

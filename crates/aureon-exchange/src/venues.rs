@@ -136,7 +136,12 @@ impl Binance {
 
     /// Sign and send. The query string is built once and signed as-is,
     /// because the signature covers the literal bytes.
-    async fn signed_get(&self, credentials: &Credentials, path: &str, query: &str) -> Result<String> {
+    async fn signed_get(
+        &self,
+        credentials: &Credentials,
+        path: &str,
+        query: &str,
+    ) -> Result<String> {
         let stamp = signing::timestamp_ms();
         let full = if query.is_empty() {
             format!("timestamp={stamp}&recvWindow=20000")
@@ -186,12 +191,11 @@ impl ExchangeConnector for Binance {
             .signed_get(credentials, "/sapi/v1/account/apiRestrictions", "")
             .await?;
 
-        let permissions: BinanceApiPermissions = serde_json::from_str(&body).map_err(|error| {
-            ExchangeError::Upstream {
+        let permissions: BinanceApiPermissions =
+            serde_json::from_str(&body).map_err(|error| ExchangeError::Upstream {
                 exchange: "Binance".to_string(),
                 detail: error.to_string(),
-            }
-        })?;
+            })?;
 
         // Refused rather than warned about: nothing here withdraws, so a key
         // that can is a liability with no upside.
@@ -245,8 +249,7 @@ impl ExchangeConnector for Binance {
                 }
             };
 
-            let entries: Vec<serde_json::Value> =
-                serde_json::from_str(&body).unwrap_or_default();
+            let entries: Vec<serde_json::Value> = serde_json::from_str(&body).unwrap_or_default();
 
             for entry in entries {
                 let Some(transaction) = binance_movement(&entry, kind) else {
@@ -312,7 +315,12 @@ impl Bybit {
         }
     }
 
-    async fn signed_get(&self, credentials: &Credentials, path: &str, query: &str) -> Result<String> {
+    async fn signed_get(
+        &self,
+        credentials: &Credentials,
+        path: &str,
+        query: &str,
+    ) -> Result<String> {
         let stamp = signing::timestamp_ms();
         const RECV: &str = "20000";
         let signature = signing::hmac_hex(
@@ -407,7 +415,12 @@ impl ExchangeConnector for Bybit {
             .pointer("/result/readOnly")
             .and_then(|value| value.as_i64())
             .map(|read_only| {
-                if read_only == 1 { "read" } else { "read, trade" }.to_string()
+                if read_only == 1 {
+                    "read"
+                } else {
+                    "read, trade"
+                }
+                .to_string()
             }))
     }
 
@@ -419,7 +432,10 @@ impl ExchangeConnector for Bybit {
         let start = window_start(resume_from(since));
         let mut outcome = SyncOutcome::default();
 
-        let query = format!("accountType=UNIFIED&startTime={}&limit=50", start.timestamp_millis());
+        let query = format!(
+            "accountType=UNIFIED&startTime={}&limit=50",
+            start.timestamp_millis()
+        );
         match self
             .signed_get(credentials, "/v5/asset/deposit/query-record", &query)
             .await
@@ -528,7 +544,9 @@ impl ExchangeConnector for BitFlyer {
     }
 
     async fn verify(&self, credentials: &Credentials) -> Result<Option<String>> {
-        let body = self.signed_get(credentials, "/v1/me/getpermissions").await?;
+        let body = self
+            .signed_get(credentials, "/v1/me/getpermissions")
+            .await?;
         let permissions: Vec<String> = serde_json::from_str(&body).unwrap_or_default();
 
         // bitFlyer names each permitted endpoint. Anything under
@@ -732,7 +750,10 @@ mod tests {
         });
 
         let transaction = binance_movement(&entry, TxKind::Withdrawal).unwrap();
-        assert_eq!(transaction.timestamp.to_rfc3339(), "2026-03-01T09:00:00+00:00");
+        assert_eq!(
+            transaction.timestamp.to_rfc3339(),
+            "2026-03-01T09:00:00+00:00"
+        );
     }
 
     #[test]
@@ -744,7 +765,11 @@ mod tests {
     #[test]
     fn a_malformed_entry_returns_none_rather_than_panicking() {
         // An exchange adding or renaming a field must not take down a sync.
-        for entry in [json!({}), json!({ "coin": "BTC" }), json!({ "amount": "x" })] {
+        for entry in [
+            json!({}),
+            json!({ "coin": "BTC" }),
+            json!({ "amount": "x" }),
+        ] {
             assert!(binance_movement(&entry, TxKind::Deposit).is_none());
         }
     }
@@ -784,7 +809,10 @@ mod tests {
         });
 
         let transaction = bitflyer_execution(&entry).unwrap();
-        assert_eq!(transaction.timestamp.to_rfc3339(), "2026-12-31T16:00:00+00:00");
+        assert_eq!(
+            transaction.timestamp.to_rfc3339(),
+            "2026-12-31T16:00:00+00:00"
+        );
     }
 
     #[test]
@@ -813,7 +841,10 @@ mod tests {
         let transaction = bybit_movement(&entry, TxKind::Deposit).unwrap();
         assert_eq!(transaction.base_asset.as_str(), "USDT");
         assert_eq!(transaction.base_amount, dec!(1000));
-        assert_eq!(transaction.timestamp.to_rfc3339(), "2026-03-02T00:00:00+00:00");
+        assert_eq!(
+            transaction.timestamp.to_rfc3339(),
+            "2026-03-02T00:00:00+00:00"
+        );
     }
 
     #[test]

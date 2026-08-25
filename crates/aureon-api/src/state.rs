@@ -1,5 +1,6 @@
 use aureon_account::{AccountService, AccountStore, NotificationStore};
 use aureon_core::{AppEnvironment, Candle, Quote, TradingMode};
+use aureon_exchange::{credentials::Vault, store::CredentialStore};
 use aureon_market::{MarketDataService, SymbolSearchProvider};
 use aureon_ml::CustomModelRegistry;
 use aureon_news::LiveFeedClient;
@@ -87,6 +88,14 @@ pub struct AppState {
     /// Reads wallet history on-chain. `None` when no explorer key is
     /// configured, which the API reports rather than failing on use.
     pub chain_scanner: Option<Arc<dyn ChainScanner>>,
+    /// Connected exchange API keys, sealed.
+    pub exchange_keys: Arc<dyn CredentialStore>,
+    /// The key exchange credentials are sealed under.
+    ///
+    /// `None` when `AUREON_CREDENTIAL_KEY` is unset. Connecting an exchange
+    /// then refuses rather than storing a key in the clear -- a missing
+    /// setting must not quietly downgrade how a secret is held.
+    pub credential_vault: Option<Arc<Vault>>,
 }
 
 /// Everything `AppState::new` needs, grouped so the constructor does not take
@@ -115,6 +124,8 @@ pub struct AppStateConfig {
     pub push: Option<Arc<PushSender>>,
     pub tax_store: Arc<dyn TaxStore>,
     pub chain_scanner: Option<Arc<dyn ChainScanner>>,
+    pub exchange_keys: Arc<dyn CredentialStore>,
+    pub credential_vault: Option<Arc<Vault>>,
 }
 
 impl AppState {
@@ -148,6 +159,8 @@ impl AppState {
             push: config.push,
             tax: config.tax_store,
             chain_scanner: config.chain_scanner,
+            exchange_keys: config.exchange_keys,
+            credential_vault: config.credential_vault,
         })
     }
 }
