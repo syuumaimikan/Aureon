@@ -444,7 +444,11 @@
     "backtest": "백테스트",
     "wire": "마켓 뉴스",
     "news": "뉴스 · 소셜",
-    "appearance": "화면"
+    "appearance": "화면",
+    "tax": "암호화폐 세무",
+    "cryptoHoldings": "암호화폐 보유",
+    "cryptoImport": "내역 가져오기",
+    "cryptoTransactions": "거래 내역"
   },
   "push": {
     "turnOn": "알림 켜기",

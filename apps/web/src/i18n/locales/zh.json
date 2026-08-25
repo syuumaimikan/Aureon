@@ -444,7 +444,11 @@
     "backtest": "回测",
     "wire": "市场快讯",
     "news": "新闻与社交",
-    "appearance": "外观"
+    "appearance": "外观",
+    "tax": "加密资产税务",
+    "cryptoHoldings": "加密资产持仓",
+    "cryptoImport": "导入历史",
+    "cryptoTransactions": "交易记录"
   },
   "push": {
     "turnOn": "开启通知",

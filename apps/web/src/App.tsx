@@ -7,6 +7,10 @@ import { AiInsightPanel } from "./components/workspace/AiInsightPanel";
 import { AlertsPanel } from "./components/workspace/AlertsPanel";
 import { BacktestPanel } from "./components/workspace/BacktestPanel";
 import { BotPanel } from "./components/workspace/BotPanel";
+import { CryptoPortfolioPanel } from "./components/crypto/CryptoPortfolioPanel";
+import { ImportPanel } from "./components/crypto/ImportPanel";
+import { TaxPanel } from "./components/crypto/TaxPanel";
+import { TransactionsPanel } from "./components/crypto/TransactionsPanel";
 import { AppearancePanel } from "./components/workspace/AppearancePanel";
 import { BotBuilder } from "./components/workspace/BotBuilder";
 import type { Strategy as StrategyDocument } from "./services/strategy";
@@ -66,7 +70,8 @@ type MobileTab =
   | "backtest"
   | "alerts"
   | "goals"
-  | "bots";
+  | "bots"
+  | "tax";
 
 const DEFAULT_INSTRUMENT: SelectedInstrument = {
   symbol: "AAPL",
@@ -156,6 +161,10 @@ export const App: React.FC = () => {
   // Bumped when a plugin is installed or removed, so the bot list
   // below it reloads instead of showing a stale set.
   const [pluginRevision, setPluginRevision] = useState(0);
+  // Bumped whenever the crypto history changes, so every derived figure —
+  // portfolio, year totals, the transaction list — reloads together rather
+  // than one panel showing a stale number beside a fresh one.
+  const [cryptoRevision, setCryptoRevision] = useState(0);
   // `null` inside the tuple means "a new bot"; the outer null means the
   // builder is closed, so the two states stay distinguishable.
   const [builder, setBuilder] = useState<{ strategy: StrategyDocument | null } | null>(
@@ -743,6 +752,42 @@ export const App: React.FC = () => {
             />
           </div>
 
+          <div {...sidePanel("tax", "tax")}>
+            <TaxPanel
+              signedIn={user.account !== null}
+              language={language}
+              locale={locale}
+              reloadKey={cryptoRevision}
+              labels={t.cryptoTax}
+            />
+          </div>
+
+          <div {...sidePanel("cryptoHoldings", "tax")}>
+            <CryptoPortfolioPanel
+              signedIn={user.account !== null}
+              locale={locale}
+              reloadKey={cryptoRevision}
+              labels={t.cryptoPortfolio}
+            />
+          </div>
+
+          <div {...sidePanel("cryptoImport", "tax")}>
+            <ImportPanel
+              signedIn={user.account !== null}
+              labels={t.cryptoImport}
+              onImported={() => setCryptoRevision((value) => value + 1)}
+            />
+          </div>
+
+          <div {...sidePanel("cryptoTransactions", "tax")}>
+            <TransactionsPanel
+              signedIn={user.account !== null}
+              reloadKey={cryptoRevision}
+              labels={t.cryptoTransactions}
+              onChanged={() => setCryptoRevision((value) => value + 1)}
+            />
+          </div>
+
           <div {...sidePanel("backtest", "backtest")}>
             <BacktestPanel
               instrument={instrument}
@@ -782,6 +827,7 @@ export const App: React.FC = () => {
             ["alerts", t.alerts.title],
             ["goals", t.goals.title],
             ["bots", t.bots.title],
+            ["tax", t.cryptoTax.title],
             ["backtest", t.mobileNav.backtest],
             ["news", t.mobileNav.news],
           ] as Array<[MobileTab, string]>

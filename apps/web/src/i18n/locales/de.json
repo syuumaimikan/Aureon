@@ -444,7 +444,11 @@
     "backtest": "Backtest",
     "wire": "Markt-Ticker",
     "news": "Nachrichten & Social",
-    "appearance": "Darstellung"
+    "appearance": "Darstellung",
+    "tax": "Krypto-Steuer",
+    "cryptoHoldings": "Krypto-Bestände",
+    "cryptoImport": "Historie importieren",
+    "cryptoTransactions": "Transaktionen"
   },
   "push": {
     "turnOn": "Benachrichtigungen einschalten",

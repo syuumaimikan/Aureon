@@ -28,6 +28,10 @@ const PANELS = [
   "wire",
   "news",
   "appearance",
+  "tax",
+  "cryptoHoldings",
+  "cryptoImport",
+  "cryptoTransactions",
 ] as const;
 
 interface AppearancePanelProps {

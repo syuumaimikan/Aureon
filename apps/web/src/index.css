@@ -1514,3 +1514,81 @@ a.wire-item__headline:hover {
   flex-wrap: wrap;
   margin: 6px 0;
 }
+
+/* --------------------------------------------------------- crypto tax */
+
+/*
+ * Figures a person will copy onto a tax return. Tabular numerals so digits
+ * line up column to column — a misread digit here is a misfiled return, and
+ * proportional figures make that easier than it should be.
+ */
+.figure-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 10px 0;
+}
+
+.figure-grid > div {
+  min-width: 110px;
+}
+
+.figure-grid dt {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin: 0 0 2px;
+}
+
+.figure-grid dd {
+  margin: 0;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono);
+}
+
+/* The number the return actually asks for. */
+.figure-grid__total {
+  font-weight: 600;
+  color: var(--ai);
+}
+
+.tax-headline {
+  font-size: 0.86rem;
+  line-height: 1.5;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--ai);
+  background: rgba(240, 185, 11, 0.06);
+}
+
+.tx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+
+.tx-table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-muted);
+  padding: 4px 6px 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.tx-table td {
+  padding: 4px 6px 4px 0;
+  border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-table td:first-child,
+.tx-table th:first-child {
+  white-space: nowrap;
+}
+
+/* A long history is scrolled inside the panel rather than pushing every
+   other panel down the page. */
+.tx-scroll {
+  max-height: 380px;
+  overflow-y: auto;
+}
