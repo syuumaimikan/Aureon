@@ -12,6 +12,7 @@ pub mod meta;
 pub mod models;
 pub mod news;
 pub mod paper_trading;
+pub mod plugins;
 pub mod search;
 pub mod strategies;
 pub mod stream;
@@ -143,6 +144,12 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
             "/api/v1/strategies/:id/execute",
             post(strategies::execute_strategy),
         )
+        // Plugins: shareable bundles of the bots above.
+        .route("/api/v1/plugins", get(plugins::list_plugins))
+        .route("/api/v1/plugins", post(plugins::install_plugin))
+        .route("/api/v1/plugins/review", post(plugins::review_plugin))
+        .route("/api/v1/plugins/export", post(plugins::export_plugin))
+        .route("/api/v1/plugins/:id", delete(plugins::uninstall_plugin))
         // Goals and projection
         .route(
             "/api/v1/portfolio/projection",

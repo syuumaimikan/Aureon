@@ -4,7 +4,7 @@ use aureon_market::{MarketDataService, SymbolSearchProvider};
 use aureon_ml::CustomModelRegistry;
 use aureon_news::LiveFeedClient;
 use aureon_paper_trading::PaperAccount;
-use aureon_strategy::{FinancialGoal, Strategy};
+use aureon_strategy::{FinancialGoal, StrategyStore};
 use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use std::{collections::HashMap, sync::Arc};
@@ -61,12 +61,12 @@ pub struct AppState {
     pub candle_cache: Arc<Mutex<HashMap<String, CachedCandles>>>,
     pub quote_cache: Arc<Mutex<HashMap<String, CachedQuote>>>,
     pub news_cache: Arc<Mutex<HashMap<String, CachedBriefing>>>,
-    /// Bots the user saved, by id.
+    /// Bots and installed plugins, scoped to the account that owns them.
     ///
-    /// In memory for now: these belong to an account, and accounts are not
-    /// built yet. Persisting them per-process would create data that silently
-    /// belongs to whoever happens to be using the machine.
-    pub strategies: Arc<Mutex<HashMap<String, Strategy>>>,
+    /// Postgres when persistence is on, memory otherwise. A bot is the kind of
+    /// thing a user expects to find on their phone after writing it on a
+    /// desktop, so this is a store rather than a process-local map.
+    pub strategies: Arc<dyn StrategyStore>,
     /// Saved financial goals, by id.
     pub goals: Arc<Mutex<HashMap<String, FinancialGoal>>>,
     /// Accounts, sessions, and the per-user lists that sync across devices.
@@ -94,6 +94,8 @@ pub struct AppStateConfig {
     pub model_root: String,
     /// Where accounts live. Postgres when persistence is on, memory otherwise.
     pub account_store: Arc<dyn AccountStore>,
+    /// Where bots live. Follows the same choice as `account_store`.
+    pub strategy_store: Arc<dyn StrategyStore>,
 }
 
 impl AppState {
@@ -120,7 +122,7 @@ impl AppState {
             candle_cache: Arc::new(Mutex::new(HashMap::new())),
             quote_cache: Arc::new(Mutex::new(HashMap::new())),
             news_cache: Arc::new(Mutex::new(HashMap::new())),
-            strategies: Arc::new(Mutex::new(HashMap::new())),
+            strategies: config.strategy_store,
             goals: Arc::new(Mutex::new(HashMap::new())),
             accounts: AccountService::new(config.account_store),
             alerts: Arc::new(Mutex::new(HashMap::new())),

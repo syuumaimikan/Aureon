@@ -7,6 +7,7 @@ build = "build.rs"
 
 [dependencies]
 aureon-account = { path = "../aureon-account" }
+aureon-strategy = { path = "../aureon-strategy" }
 aureon-core = { path = "../aureon-core" }
 aureon-market = { path = "../aureon-market" }
 aureon-paper-trading = { path = "../aureon-paper-trading" }

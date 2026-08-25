@@ -24,8 +24,10 @@
 pub mod engine;
 pub mod goal;
 pub mod indicator;
+pub mod plugin;
 pub mod presets;
 pub mod rules;
+pub mod store;
 
 pub use engine::{
     AiSnapshot, Blocker, EvaluationContext, OrderIntent, PositionSnapshot, StrategyDecision,
@@ -36,10 +38,15 @@ pub use goal::{
     MAX_RISK_FRACTION_PER_TRADE,
 };
 pub use indicator::Indicator;
+pub use plugin::{
+    installed_id, plugin_of, Capabilities, InstallPlan, InstalledPlugin, PluginManifest,
+    PluginReview, PLUGIN_FORMAT_VERSION,
+};
 pub use rules::{
     Action, Condition, CrossDirection, Rule, Sizing, Strategy, StrategyGuards, StrategyInstrument,
     StrategyIssue,
 };
+pub use store::{InMemoryStrategyStore, StoreError, StrategyStore};
 
 pub fn strategy_subsystem_ready() -> bool {
     true

@@ -31,12 +31,14 @@ use aureon_account::{AccountStore, InMemoryAccountStore};
 use aureon_core::Timeframe;
 use aureon_data::{
     connect, run_migrations, seed_default_market_universe, DatabaseConfig, PostgresAccountStore,
+    PostgresStrategyStore,
 };
 use aureon_market::{
     MarketDataService, MockMarketDataProvider, SymbolSearchProvider,
     YahooFinanceMarketDataProvider, YahooSymbolSearchProvider,
 };
 use aureon_paper_trading::DEFAULT_INITIAL_CASH;
+use aureon_strategy::{InMemoryStrategyStore, StrategyStore};
 use axum::Router;
 use tokio::net::TcpListener;
 use tower_http::cors::{Any, CorsLayer};
@@ -116,19 +118,27 @@ pub async fn build_state(
         None
     };
 
-    // Accounts persist only when there is a database. Without one they live
-    // in memory, which means a restart signs everyone out -- worth saying out
-    // loud rather than discovering.
-    let account_store: Arc<dyn AccountStore> = match database_pool.as_ref() {
-        Some(pool) => Arc::new(PostgresAccountStore::new(pool.clone())),
-        None => {
-            tracing::warn!(
-                "accounts are stored in memory; a restart will sign every user out. \
-                 Set ENABLE_DB_PERSISTENCE=true to keep them."
-            );
-            Arc::new(InMemoryAccountStore::new())
-        }
-    };
+    // Accounts and bots persist only when there is a database. Without one
+    // they live in memory, which means a restart signs everyone out and takes
+    // their strategies with it -- worth saying out loud rather than leaving to
+    // be discovered.
+    let (account_store, strategy_store): (Arc<dyn AccountStore>, Arc<dyn StrategyStore>) =
+        match database_pool.as_ref() {
+            Some(pool) => (
+                Arc::new(PostgresAccountStore::new(pool.clone())),
+                Arc::new(PostgresStrategyStore::new(pool.clone())),
+            ),
+            None => {
+                tracing::warn!(
+                    "accounts and bots are stored in memory; a restart will sign every user \
+                     out and lose their strategies. Set ENABLE_DB_PERSISTENCE=true to keep them."
+                );
+                (
+                    Arc::new(InMemoryAccountStore::new()),
+                    Arc::new(InMemoryStrategyStore::new()),
+                )
+            }
+        };
 
     Ok(AppState::new(AppStateConfig {
         environment: config.environment,
@@ -145,6 +155,7 @@ pub async fn build_state(
         initial_cash: DEFAULT_INITIAL_CASH,
         model_root: config.model_root.clone(),
         account_store,
+        strategy_store,
     }))
 }
 

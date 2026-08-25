@@ -7,6 +7,7 @@ import { AiInsightPanel } from "./components/workspace/AiInsightPanel";
 import { AlertsPanel } from "./components/workspace/AlertsPanel";
 import { BacktestPanel } from "./components/workspace/BacktestPanel";
 import { BotPanel } from "./components/workspace/BotPanel";
+import { PluginPanel } from "./components/workspace/PluginPanel";
 import { GoalPanel } from "./components/workspace/GoalPanel";
 import { ModelPicker } from "./components/workspace/ModelPicker";
 import { NewsPanel } from "./components/workspace/NewsPanel";
@@ -135,6 +136,9 @@ export const App: React.FC = () => {
   const [chartError, setChartError] = useState<string | null>(null);
 
   const user = useAccount();
+  // Bumped when a plugin is installed or removed, so the bot list
+  // below it reloads instead of showing a stale set.
+  const [pluginRevision, setPluginRevision] = useState(0);
   const t = getDictionary(language);
   const locale = language === "ja" ? "ja-JP" : "en-US";
 
@@ -632,7 +636,16 @@ export const App: React.FC = () => {
           </div>
 
           <div {...showPanel("bots")}>
-            <BotPanel labels={t.bots} />
+            <BotPanel
+              labels={t.bots}
+              signedIn={user.account !== null}
+              reloadKey={pluginRevision}
+            />
+            <PluginPanel
+              signedIn={user.account !== null}
+              labels={t.plugins}
+              onChanged={() => setPluginRevision((value) => value + 1)}
+            />
           </div>
 
           <div {...showPanel("backtest")}>

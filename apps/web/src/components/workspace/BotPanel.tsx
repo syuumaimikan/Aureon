@@ -8,6 +8,10 @@ import {
 } from "../../services/account";
 
 interface BotPanelProps {
+  /** Saved bots belong to an account; without one only presets are listed. */
+  signedIn: boolean;
+  /** Changes when a plugin is installed or removed, to force a reload. */
+  reloadKey?: number;
   labels: {
     title: string;
     presets: string;
@@ -27,6 +31,8 @@ interface BotPanelProps {
     on: string;
     off: string;
     disabled: string;
+    signInForSaved: string;
+    fromPlugin: string;
   };
 }
 
@@ -37,7 +43,11 @@ interface BotPanelProps {
  * against live data without touching the account, which is the only safe way
  * to inspect one — especially one you did not write.
  */
-export const BotPanel: React.FC<BotPanelProps> = ({ labels }) => {
+export const BotPanel: React.FC<BotPanelProps> = ({
+  signedIn,
+  reloadKey,
+  labels,
+}) => {
   const [saved, setSaved] = useState<StrategySummary[]>([]);
   const [presets, setPresets] = useState<StrategySummary[]>([]);
   const [evaluation, setEvaluation] = useState<StrategyEvaluation | null>(null);
@@ -53,7 +63,7 @@ export const BotPanel: React.FC<BotPanelProps> = ({ labels }) => {
         setSaved([]);
         setPresets([]);
       });
-  }, []);
+  }, [signedIn, reloadKey]);
 
   const run = async (strategy: StrategySummary) => {
     setBusyId(strategy.id);
@@ -71,6 +81,11 @@ export const BotPanel: React.FC<BotPanelProps> = ({ labels }) => {
     <div key={strategy.id} className="bot-card">
       <div className="bot-card__head">
         <strong>{strategy.name}</strong>
+        {strategy.id.includes("::") && (
+          <span className="tag tag--catalog">
+            {labels.fromPlugin} {strategy.id.split("::")[0]}
+          </span>
+        )}
         {!strategy.enabled && (
           <span className="tag tag--catalog">{labels.disabled}</span>
         )}
@@ -125,7 +140,9 @@ export const BotPanel: React.FC<BotPanelProps> = ({ labels }) => {
 
       <h4>{labels.saved}</h4>
       {saved.length === 0 ? (
-        <p className="muted small">{labels.noSaved}</p>
+        <p className="muted small">
+          {signedIn ? labels.noSaved : labels.signInForSaved}
+        </p>
       ) : (
         saved.map(card)
       )}

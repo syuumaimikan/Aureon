@@ -4,6 +4,10 @@
 //! would this bot do right now?" without touching the account, which is the
 //! only safe way to inspect a strategy someone else wrote. `/execute` performs
 //! the fill, and goes through the same demo-mode gate as a manual order.
+//!
+//! Saved bots belong to an account, so writing or running one needs a signed-in
+//! caller. The built-in presets do not, because reading and dry-running an
+//! example is how someone decides whether to sign up at all.
 
 use std::sync::Arc;
 
@@ -22,6 +26,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    auth::{AuthenticatedAccount, OptionalAccount},
     error::ApiError,
     security::{ensure_paper_trading_enabled, require_api_key},
     services::{
@@ -33,25 +38,29 @@ use crate::{
 
 #[derive(Debug, Serialize)]
 pub struct StrategyListResponse {
-    /// Bots the user saved.
+    /// Bots the signed-in user saved. Empty when nobody is signed in.
     pub saved: Vec<Strategy>,
     /// Ready-made examples, all shipped disabled.
     pub presets: Vec<Strategy>,
+    /// False when the caller is anonymous, so the UI can explain the empty
+    /// list rather than implying the user has no bots.
+    pub signed_in: bool,
 }
 
-pub async fn list_strategies(State(state): State<Arc<AppState>>) -> Json<StrategyListResponse> {
-    let saved = state
-        .strategies
-        .lock()
-        .await
-        .values()
-        .cloned()
-        .collect::<Vec<_>>();
+pub async fn list_strategies(
+    State(state): State<Arc<AppState>>,
+    OptionalAccount(caller): OptionalAccount,
+) -> Result<Json<StrategyListResponse>, ApiError> {
+    let saved = match &caller {
+        Some(caller) => state.strategies.list_strategies(caller.id()).await?,
+        None => Vec::new(),
+    };
 
-    Json(StrategyListResponse {
+    Ok(Json(StrategyListResponse {
         saved,
         presets: presets::all(),
-    })
+        signed_in: caller.is_some(),
+    }))
 }
 
 #[derive(Debug, Serialize)]
@@ -75,10 +84,35 @@ pub async fn validate_strategy(Json(strategy): Json<Strategy>) -> Json<Validatio
 /// Save a strategy, rejecting one that could never work.
 pub async fn save_strategy(
     State(state): State<Arc<AppState>>,
+    caller: AuthenticatedAccount,
     headers: HeaderMap,
-    Json(strategy): Json<Strategy>,
+    Json(mut strategy): Json<Strategy>,
 ) -> Result<Json<Strategy>, ApiError> {
     require_api_key(&headers, &state)?;
+
+    // A hand-written bot may not claim to belong to a plugin: uninstalling
+    // that plugin would then delete it, and the UI would show it as something
+    // the user did not write.
+    if let Some(plugin) = aureon_strategy::plugin_of(&strategy.id) {
+        let owned = state
+            .strategies
+            .list_plugins(caller.id())
+            .await?
+            .into_iter()
+            .any(|installed| installed.id == plugin);
+        if !owned {
+            return Err(ApiError::BadRequest(format!(
+                "'{}' is reserved for the '{plugin}' plugin, which is not installed",
+                strategy.id
+            )));
+        }
+    }
+
+    strategy.author = if strategy.author.trim().is_empty() {
+        caller.account.display_name.clone()
+    } else {
+        strategy.author.clone()
+    };
 
     let issues = strategy.validate();
     if !issues.is_empty() {
@@ -94,20 +128,22 @@ pub async fn save_strategy(
 
     state
         .strategies
-        .lock()
-        .await
-        .insert(strategy.id.clone(), strategy.clone());
+        .save_strategy(caller.id(), &strategy)
+        .await?;
     Ok(Json(strategy))
 }
 
 pub async fn get_strategy(
     State(state): State<Arc<AppState>>,
+    OptionalAccount(caller): OptionalAccount,
     Path(id): Path<String>,
 ) -> Result<Json<Strategy>, ApiError> {
-    // A preset is fetchable by id too, so the builder can open one to edit.
-    if let Some(strategy) = state.strategies.lock().await.get(&id) {
-        return Ok(Json(strategy.clone()));
+    if let Some(caller) = &caller {
+        if let Some(strategy) = state.strategies.get_strategy(caller.id(), &id).await? {
+            return Ok(Json(strategy));
+        }
     }
+    // A preset is fetchable by id too, so the builder can open one to edit.
     presets::all()
         .into_iter()
         .find(|preset| preset.id == id)
@@ -122,11 +158,12 @@ pub struct DeleteResponse {
 
 pub async fn delete_strategy(
     State(state): State<Arc<AppState>>,
+    caller: AuthenticatedAccount,
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<DeleteResponse>, ApiError> {
     require_api_key(&headers, &state)?;
-    let deleted = state.strategies.lock().await.remove(&id).is_some();
+    let deleted = state.strategies.delete_strategy(caller.id(), &id).await?;
     Ok(Json(DeleteResponse { deleted }))
 }
 
@@ -153,10 +190,11 @@ pub struct EvaluateResponse {
 /// Dry-run a stored strategy against live data. Places no orders.
 pub async fn evaluate_strategy(
     State(state): State<Arc<AppState>>,
+    OptionalAccount(caller): OptionalAccount,
     Path(id): Path<String>,
     Query(query): Query<EvaluateQuery>,
 ) -> Result<Json<EvaluateResponse>, ApiError> {
-    let strategy = lookup(&state, &id).await?;
+    let strategy = lookup(&state, caller.as_ref(), &id).await?;
     let response = evaluate_inner(&state, &strategy, query.symbol.as_deref()).await?;
     Ok(Json(response))
 }
@@ -183,6 +221,7 @@ pub struct ExecuteResponse {
 /// Evaluate and, if the decision wants an order, fill it.
 pub async fn execute_strategy(
     State(state): State<Arc<AppState>>,
+    caller: AuthenticatedAccount,
     headers: HeaderMap,
     Path(id): Path<String>,
     Query(query): Query<EvaluateQuery>,
@@ -190,7 +229,7 @@ pub async fn execute_strategy(
     ensure_paper_trading_enabled(&state)?;
     require_api_key(&headers, &state)?;
 
-    let strategy = lookup(&state, &id).await?;
+    let strategy = lookup(&state, Some(&caller), &id).await?;
     if !strategy.enabled {
         return Err(ApiError::BadRequest(
             "this strategy is switched off; enable it before running it".to_string(),
@@ -248,9 +287,15 @@ pub async fn execute_strategy(
 
 // ------------------------------------------------------------------ helpers
 
-async fn lookup(state: &Arc<AppState>, id: &str) -> Result<Strategy, ApiError> {
-    if let Some(strategy) = state.strategies.lock().await.get(id) {
-        return Ok(strategy.clone());
+async fn lookup(
+    state: &Arc<AppState>,
+    caller: Option<&AuthenticatedAccount>,
+    id: &str,
+) -> Result<Strategy, ApiError> {
+    if let Some(caller) = caller {
+        if let Some(strategy) = state.strategies.get_strategy(caller.id(), id).await? {
+            return Ok(strategy);
+        }
     }
     presets::all()
         .into_iter()

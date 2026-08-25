@@ -1209,3 +1209,52 @@ body {
   gap: 10px;
   flex-wrap: wrap;
 }
+
+/* ------------------------------------------------------------- plugins */
+
+/*
+ * What a bundle is permitted to do. Rendered as a list of statements rather
+ * than badges, because a user deciding whether to install someone else's
+ * trading rules should be reading sentences, not decoding icons.
+ */
+.capability-list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.capability-list li.down {
+  color: var(--down);
+}
+
+.capability-list li.up {
+  color: var(--up);
+}
+
+/* A file input styled as a chip; the input itself is hidden. */
+.file-chip {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.plugin-json {
+  max-height: 220px;
+  overflow: auto;
+  background: var(--surface-sunken, rgba(0, 0, 0, 0.25));
+  border-radius: 6px;
+  padding: 10px;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  white-space: pre;
+}
+
+.plugin-panel input[type="text"] {
+  min-width: 0;
+  flex: 1 1 120px;
+}

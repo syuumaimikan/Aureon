@@ -7,6 +7,7 @@ pub mod database;
 pub mod error;
 pub mod postgres;
 pub mod repository;
+pub mod strategies;
 
 pub use accounts::PostgresAccountStore;
 pub use bootstrap::seed_default_market_universe;
@@ -24,6 +25,7 @@ pub use repository::{
     InstrumentRepository, PaperAccountRepository, PaperTradeRunRecord, PaperTradeRunRepository,
     SyncJobItem, SyncJobRecord, SyncJobRepository,
 };
+pub use strategies::PostgresStrategyStore;
 
 pub fn data_subsystem_ready() -> bool {
     true

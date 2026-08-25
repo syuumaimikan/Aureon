@@ -1,0 +1,220 @@
+//! Postgres-backed trading bots and installed plugins.
+//!
+//! This is what lets a bot written on a desktop show up on a phone, and what
+//! stops one disappearing when the server restarts.
+//!
+//! The strategy document is stored as JSONB rather than shredded into rule
+//! tables. It is the same structure the API returns, the builder edits, and a
+//! plugin file carries — a second representation could disagree with the one
+//! the user was shown, and for something that places orders that is not a
+//! trade worth making. `name`, `enabled` and `plugin_id` are lifted out as
+//! columns because the list view sorts and filters on them.
+
+use async_trait::async_trait;
+use aureon_strategy::{
+    plugin::{InstallPlan, InstalledPlugin, PluginManifest},
+    store::{installed_record, Result, StoreError, StrategyStore},
+    Strategy,
+};
+use sqlx::{types::Json, PgPool, Row};
+use uuid::Uuid;
+
+/// Bots stored in Postgres.
+#[derive(Clone)]
+pub struct PostgresStrategyStore {
+    pool: PgPool,
+}
+
+impl PostgresStrategyStore {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+fn backend(error: sqlx::Error) -> StoreError {
+    StoreError::Backend(error.to_string())
+}
+
+#[async_trait]
+impl StrategyStore for PostgresStrategyStore {
+    async fn list_strategies(&self, account_id: Uuid) -> Result<Vec<Strategy>> {
+        let rows = sqlx::query(
+            "SELECT document FROM account_strategies WHERE account_id = $1 ORDER BY name",
+        )
+        .bind(account_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(backend)?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| row.get::<Json<Strategy>, _>("document").0)
+            .collect())
+    }
+
+    async fn get_strategy(&self, account_id: Uuid, id: &str) -> Result<Option<Strategy>> {
+        let row = sqlx::query(
+            "SELECT document FROM account_strategies WHERE account_id = $1 AND id = $2",
+        )
+        .bind(account_id)
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(backend)?;
+
+        Ok(row.map(|row| row.get::<Json<Strategy>, _>("document").0))
+    }
+
+    async fn save_strategy(&self, account_id: Uuid, strategy: &Strategy) -> Result<()> {
+        // The plugin an id belongs to is derived from the id, not taken from
+        // the caller: a request must not be able to claim a strategy came from
+        // a plugin it did not, which would make uninstall delete the wrong rows.
+        let plugin_id = aureon_strategy::plugin_of(&strategy.id);
+
+        sqlx::query(
+            "INSERT INTO account_strategies \
+                 (account_id, id, name, enabled, plugin_id, document, created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) \
+             ON CONFLICT (account_id, id) DO UPDATE SET \
+                 name = EXCLUDED.name, \
+                 enabled = EXCLUDED.enabled, \
+                 plugin_id = EXCLUDED.plugin_id, \
+                 document = EXCLUDED.document, \
+                 updated_at = NOW()",
+        )
+        .bind(account_id)
+        .bind(&strategy.id)
+        .bind(&strategy.name)
+        .bind(strategy.enabled)
+        .bind(plugin_id)
+        .bind(Json(strategy))
+        .execute(&self.pool)
+        .await
+        .map_err(backend)?;
+
+        Ok(())
+    }
+
+    async fn delete_strategy(&self, account_id: Uuid, id: &str) -> Result<bool> {
+        let result =
+            sqlx::query("DELETE FROM account_strategies WHERE account_id = $1 AND id = $2")
+                .bind(account_id)
+                .bind(id)
+                .execute(&self.pool)
+                .await
+                .map_err(backend)?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
+    async fn list_plugins(&self, account_id: Uuid) -> Result<Vec<InstalledPlugin>> {
+        let rows = sqlx::query(
+            "SELECT manifest FROM account_plugins WHERE account_id = $1 \
+             ORDER BY installed_at DESC",
+        )
+        .bind(account_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(backend)?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| row.get::<Json<InstalledPlugin>, _>("manifest").0)
+            .collect())
+    }
+
+    async fn install_plugin(
+        &self,
+        account_id: Uuid,
+        manifest: &PluginManifest,
+        plan: &InstallPlan,
+    ) -> Result<InstalledPlugin> {
+        // One transaction, so a failure partway through cannot leave strategies
+        // installed with no plugin row to uninstall them by.
+        let mut tx = self.pool.begin().await.map_err(backend)?;
+
+        let already: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM account_plugins WHERE account_id = $1 AND id = $2)",
+        )
+        .bind(account_id)
+        .bind(&manifest.id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(backend)?;
+
+        if already {
+            return Err(StoreError::PluginAlreadyInstalled(manifest.id.clone()));
+        }
+
+        let record = installed_record(manifest, plan);
+
+        for strategy in &plan.strategies {
+            sqlx::query(
+                "INSERT INTO account_strategies \
+                     (account_id, id, name, enabled, plugin_id, document, created_at, updated_at) \
+                 VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) \
+                 ON CONFLICT (account_id, id) DO UPDATE SET \
+                     name = EXCLUDED.name, \
+                     enabled = EXCLUDED.enabled, \
+                     plugin_id = EXCLUDED.plugin_id, \
+                     document = EXCLUDED.document, \
+                     updated_at = NOW()",
+            )
+            .bind(account_id)
+            .bind(&strategy.id)
+            .bind(&strategy.name)
+            .bind(strategy.enabled)
+            .bind(&manifest.id)
+            .bind(Json(strategy))
+            .execute(&mut *tx)
+            .await
+            .map_err(backend)?;
+        }
+
+        sqlx::query(
+            "INSERT INTO account_plugins \
+                 (account_id, id, name, version, manifest, installed_at) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(account_id)
+        .bind(&record.id)
+        .bind(&record.name)
+        .bind(&record.version)
+        .bind(Json(&record))
+        .bind(record.installed_at)
+        .execute(&mut *tx)
+        .await
+        .map_err(backend)?;
+
+        tx.commit().await.map_err(backend)?;
+        Ok(record)
+    }
+
+    async fn uninstall_plugin(&self, account_id: Uuid, plugin_id: &str) -> Result<usize> {
+        let mut tx = self.pool.begin().await.map_err(backend)?;
+
+        let removed = sqlx::query("DELETE FROM account_plugins WHERE account_id = $1 AND id = $2")
+            .bind(account_id)
+            .bind(plugin_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(backend)?;
+
+        if removed.rows_affected() == 0 {
+            return Err(StoreError::PluginNotFound(plugin_id.to_string()));
+        }
+
+        // Deleted by `plugin_id` rather than by the recorded id list, so a
+        // strategy added by a later version of the plugin cannot be orphaned.
+        let strategies =
+            sqlx::query("DELETE FROM account_strategies WHERE account_id = $1 AND plugin_id = $2")
+                .bind(account_id)
+                .bind(plugin_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(backend)?;
+
+        tx.commit().await.map_err(backend)?;
+        Ok(strategies.rows_affected() as usize)
+    }
+}

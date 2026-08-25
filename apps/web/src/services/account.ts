@@ -362,8 +362,121 @@ export interface StrategySummary {
 export function listStrategies(): Promise<{
   saved: StrategySummary[];
   presets: StrategySummary[];
+  signed_in: boolean;
 }> {
-  return request("/api/v1/strategies", {}, false);
+  // Authenticated: saved bots belong to an account. The presets come back
+  // either way, so this still works when nobody is signed in.
+  return request("/api/v1/strategies");
+}
+
+export function saveStrategy(strategy: unknown): Promise<StrategySummary> {
+  return request("/api/v1/strategies", {
+    method: "POST",
+    body: JSON.stringify(strategy),
+  });
+}
+
+export function deleteStrategy(id: string): Promise<{ deleted: boolean }> {
+  return request(`/api/v1/strategies/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+// ----------------------------------------------------------------- plugins
+
+/**
+ * What a bundle is permitted to do, computed from its rules.
+ *
+ * Read from the strategy documents rather than from anything the author
+ * wrote about them, so an install screen can show facts instead of claims.
+ */
+export interface PluginCapabilities {
+  symbols: string[];
+  asset_classes: string[];
+  can_buy: boolean;
+  can_sell: boolean;
+  max_position_fraction: number;
+  respects_risk_engine: boolean;
+  only_when_market_open: boolean;
+  without_stop_loss: string[];
+}
+
+export interface PluginManifest {
+  id: string;
+  name: string;
+  description: string;
+  author: string;
+  version: string;
+  format_version: number;
+  tags: string[];
+  homepage?: string | null;
+  strategies: StrategySummary[];
+}
+
+export interface PluginReview {
+  valid: boolean;
+  issues: Array<{ field: string; message: string }>;
+  warnings: string[];
+  capabilities: PluginCapabilities;
+}
+
+export interface InstalledPlugin {
+  id: string;
+  name: string;
+  description: string;
+  author: string;
+  version: string;
+  tags: string[];
+  homepage?: string | null;
+  installed_at: string;
+  strategy_ids: string[];
+  capabilities: PluginCapabilities;
+}
+
+export function listPlugins(): Promise<{ installed: InstalledPlugin[] }> {
+  return request("/api/v1/plugins");
+}
+
+/** Check a bundle without installing it. No side effects. */
+export function reviewPlugin(manifest: unknown): Promise<PluginReview> {
+  return request(
+    "/api/v1/plugins/review",
+    { method: "POST", body: JSON.stringify(manifest) },
+    false,
+  );
+}
+
+export function installPlugin(manifest: unknown): Promise<{
+  plugin: InstalledPlugin;
+  strategies: StrategySummary[];
+  warnings: string[];
+}> {
+  return request("/api/v1/plugins", {
+    method: "POST",
+    body: JSON.stringify(manifest),
+  });
+}
+
+export function uninstallPlugin(
+  id: string,
+): Promise<{ uninstalled: boolean; strategies_removed: number }> {
+  return request(`/api/v1/plugins/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export function exportPlugin(request_body: {
+  id: string;
+  name: string;
+  description?: string;
+  version?: string;
+  tags?: string[];
+  strategy_ids?: string[];
+}): Promise<{ manifest: PluginManifest; json: string; review: PluginReview }> {
+  return request("/api/v1/plugins/export", {
+    method: "POST",
+    body: JSON.stringify(request_body),
+  });
 }
 
 export interface StrategyEvaluation {
@@ -389,7 +502,9 @@ export interface StrategyEvaluation {
 }
 
 export function evaluateStrategy(id: string): Promise<StrategyEvaluation> {
-  return request(`/api/v1/strategies/${id}/evaluate`, {}, false);
+  // Authenticated, because a saved bot is only visible to its owner. Presets
+  // resolve for anyone, so an anonymous dry run still works.
+  return request(`/api/v1/strategies/${encodeURIComponent(id)}/evaluate`);
 }
 
 export interface GoalAssessment {
