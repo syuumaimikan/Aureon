@@ -53,7 +53,9 @@ use crate::services::sync_market_universe;
 /// Separate from [`router`] so an embedder can inspect or reuse the state —
 /// the desktop app reads the resolved trading mode from it to decide what to
 /// show before the first request is served.
-pub async fn build_state(config: &ServerConfig) -> Arc<AppState> {
+pub async fn build_state(
+    config: &ServerConfig,
+) -> Result<Arc<AppState>, Box<dyn std::error::Error>> {
     // The mock provider is for offline development only; it has no symbol
     // search because there is nothing real to search.
     let (market_data, symbol_search): (MarketDataService, Option<Arc<dyn SymbolSearchProvider>>) =
@@ -82,17 +84,33 @@ pub async fn build_state(config: &ServerConfig) -> Arc<AppState> {
         let database_config = DatabaseConfig::from_env();
         match connect(&database_config).await {
             Ok(pool) => {
+                // A failed migration used to be a warning. That is the worst
+                // possible outcome: the server starts, reports itself
+                // healthy, and then fails on the first query against a table
+                // that was never created. Persistence was explicitly asked
+                // for, so a half-migrated database is a startup failure.
                 if let Err(error) = run_migrations(&pool).await {
-                    tracing::warn!(error = %error, "failed to run database migrations");
+                    tracing::error!(
+                        error = %error,
+                        "database migrations failed; refusing to start against a \
+                         half-migrated database"
+                    );
+                    return Err(format!("database migrations failed: {error}").into());
                 }
                 if let Err(error) = seed_default_market_universe(&pool).await {
+                    // Seeding is not load-bearing: the catalog has a built-in
+                    // fallback, so this one stays a warning.
                     tracing::warn!(error = %error, "failed to seed default market universe");
                 }
                 Some(pool)
             }
             Err(error) => {
-                tracing::warn!(error = %error, "failed to connect to PostgreSQL, continuing without persistence");
-                None
+                tracing::error!(
+                    error = %error,
+                    "could not reach PostgreSQL. Set ENABLE_DB_PERSISTENCE=false to run \
+                     without it, but accounts will not survive a restart."
+                );
+                return Err(format!("could not connect to PostgreSQL: {error}").into());
             }
         }
     } else {
@@ -113,7 +131,7 @@ pub async fn build_state(config: &ServerConfig) -> Arc<AppState> {
         }
     };
 
-    AppState::new(AppStateConfig {
+    Ok(AppState::new(AppStateConfig {
         environment: config.environment,
         market_data,
         symbol_search,
@@ -128,7 +146,7 @@ pub async fn build_state(config: &ServerConfig) -> Arc<AppState> {
         initial_cash: DEFAULT_INITIAL_CASH,
         model_root: config.model_root.clone(),
         account_store,
-    })
+    }))
 }
 
 /// The full router: API routes, CORS, tracing, and the embedded UI when this
@@ -198,7 +216,9 @@ impl ServerHandle {
     /// [`Self::address`]. Embedders should use that rather than a fixed port,
     /// because a fixed port is a crash whenever anything else already holds it.
     pub async fn spawn(config: ServerConfig) -> std::io::Result<Self> {
-        let state = build_state(&config).await;
+        let state = build_state(&config).await.map_err(|error| {
+            std::io::Error::new(std::io::ErrorKind::Other, error.to_string())
+        })?;
         spawn_auto_sync(state.clone(), &config);
 
         let requested: SocketAddr = format!("{}:{}", config.host, config.port)
@@ -275,7 +295,7 @@ impl Drop for ServerHandle {
 ///
 /// Used by the standalone binary, where there is nothing else to do.
 pub async fn serve(config: ServerConfig) -> Result<(), Box<dyn std::error::Error>> {
-    let state = build_state(&config).await;
+    let state = build_state(&config).await?;
     spawn_auto_sync(state.clone(), &config);
 
     let market_data_provider_name = state.market_data.provider_name();

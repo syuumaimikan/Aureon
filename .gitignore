@@ -23,3 +23,6 @@ apps/desktop/src-tauri/gen/android/.gradle/
 apps/desktop/src-tauri/gen/android/local.properties
 apps/desktop/src-tauri/gen/apple/build/
 apps/desktop/src-tauri/gen/schemas/
+
+# Downloaded PostgreSQL binaries and scratch data for the integration tests.
+.tmp/

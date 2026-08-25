@@ -113,6 +113,11 @@ fn start_embedded_server(
     use std::time::Duration;
 
     let mut config = aureon_api::ServerConfig::from_env();
+    // Persistence stays off unless the user set ENABLE_DB_PERSISTENCE
+    // themselves: the desktop app ships no database, and refusing to open a
+    // chart because Postgres is unreachable would be a poor trade. Accounts
+    // are therefore in-memory here by default.
+    //
     // Loopback only: this server exists for this window, and should not be
     // reachable from the rest of the network.
     config.host = "127.0.0.1".to_string();

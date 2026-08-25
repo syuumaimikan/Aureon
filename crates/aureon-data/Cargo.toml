@@ -3,6 +3,7 @@ name = "aureon-data"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+build = "build.rs"
 
 [dependencies]
 aureon-account = { path = "../aureon-account" }
@@ -23,3 +24,14 @@ tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+# Downloads and runs a real PostgreSQL for the integration tests. The account
+# store builds SQL as strings, so nothing but a live server can prove the
+# queries and migrations are correct.
+postgresql_embedded = { version = "0.21", features = ["zonky"] }
+tokio.workspace = true
+
+[[example]]
+name = "test-server"
+path = "examples/test_server.rs"
