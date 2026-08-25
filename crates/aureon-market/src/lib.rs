@@ -18,13 +18,13 @@ pub use mock::MockMarketDataProvider;
 pub use provider::{MarketDataProvider, ProviderFuture};
 pub use request::{HistoricalBarsRequest, HistoricalBarsResponse};
 pub use search::{
-    instrument_from_provider_symbol, provider_symbol_for, resolve_symbols, SymbolSearchProvider,
-    SymbolSearchResult, YahooSymbolSearchProvider,
+    instrument_from_provider_symbol, provider_symbol_for, resolve_symbols,
+    resolve_symbols_in_sector, SymbolSearchProvider, SymbolSearchResult, YahooSymbolSearchProvider,
 };
 pub use service::MarketDataService;
 pub use universe::{
     catalog_as_market_instruments, catalog_for_venue, find_symbol, full_catalog, search_catalog,
-    CatalogEntry, MarketVenue,
+    search_catalog_in_sector, sectors, CatalogEntry, MarketVenue,
 };
 pub use yahoo::YahooFinanceMarketDataProvider;
 

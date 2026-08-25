@@ -46,6 +46,8 @@ export interface SymbolSearchResult {
   venue: MarketVenue;
   provider_symbol: string;
   source: "catalog" | "yahoo-finance";
+  /** Absent for a live-resolved ticker: the catalog is the only classifier. */
+  sector?: string | null;
 }
 
 export interface Candle {
@@ -456,17 +458,42 @@ export function normalizeAssetClass(value: string): AssetClass {
   return value.toLowerCase() as AssetClass;
 }
 
+export interface SymbolSearchResponse {
+  query: string;
+  count: number;
+  results: SymbolSearchResult[];
+  /**
+   * Whether a live provider is answering alongside the bundled catalog.
+   *
+   * Surfaced so the search can say so. Without it the catalog looks like the
+   * whole of what exists, and someone who does not find their ticker
+   * concludes it is unsupported rather than mistyped.
+   */
+  live_lookup: boolean;
+  catalog_size: number;
+}
+
 export function searchSymbols(
   text: string,
-  options: { venue?: MarketVenue; limit?: number } = {},
-): Promise<{ query: string; count: number; results: SymbolSearchResult[] }> {
+  options: { venue?: MarketVenue; sector?: string; limit?: number } = {},
+): Promise<SymbolSearchResponse> {
   return request(
     `/api/v1/market/search?${query({
       q: text,
       venue: options.venue,
+      sector: options.sector,
       limit: options.limit ?? 15,
     })}`,
   );
+}
+
+export interface SectorSummary {
+  name: string;
+  instrument_count: number;
+}
+
+export function fetchSectors(): Promise<SectorSummary[]> {
+  return request<SectorSummary[]>("/api/v1/sectors");
 }
 
 export function fetchCatalog(venue?: MarketVenue) {

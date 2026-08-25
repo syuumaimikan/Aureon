@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     error::{MarketDataError, Result},
-    universe::{search_catalog, MarketVenue},
+    universe::{search_catalog_in_sector, MarketVenue},
 };
 
 const DEFAULT_SEARCH_BASE_URL: &str = "https://query2.finance.yahoo.com";
@@ -29,6 +29,14 @@ pub struct SymbolSearchResult {
     pub provider_symbol: String,
     /// `catalog` when served offline, `yahoo-finance` when resolved live.
     pub source: &'static str,
+    /// The sector, when the catalog knows one.
+    ///
+    /// `None` for a live-resolved ticker rather than a guess: the provider
+    /// does not return a sector in a form that matches the catalog's
+    /// vocabulary, and inventing one would make a sector filter quietly
+    /// unreliable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sector: Option<String>,
 }
 
 /// Symbol discovery is a separate capability from price data: a provider can
@@ -143,8 +151,24 @@ pub async fn resolve_symbols(
     query: &str,
     limit: usize,
 ) -> Vec<SymbolSearchResult> {
+    resolve_symbols_in_sector(provider, query, None, limit).await
+}
+
+/// Resolve, optionally narrowed to one catalog sector.
+///
+/// A sector is a catalog classification, so a sector filter is answered from
+/// the catalog alone — the live provider is not consulted. That is why it is
+/// a separate entry point rather than a filter applied to the merged list:
+/// asking the provider for results that would all be discarded is a slow way
+/// to return nothing.
+pub async fn resolve_symbols_in_sector(
+    provider: Option<&dyn SymbolSearchProvider>,
+    query: &str,
+    sector: Option<&str>,
+    limit: usize,
+) -> Vec<SymbolSearchResult> {
     let limit = limit.clamp(1, 50);
-    let mut results: Vec<SymbolSearchResult> = search_catalog(query, limit)
+    let mut results: Vec<SymbolSearchResult> = search_catalog_in_sector(query, sector, limit)
         .into_iter()
         .map(|entry| SymbolSearchResult {
             provider_symbol: provider_symbol_for(&entry.id),
@@ -153,10 +177,12 @@ pub async fn resolve_symbols(
             display_name_ja: Some(entry.display_name_ja.clone()),
             venue: entry.venue,
             source: "catalog",
+            sector: entry.sector.clone(),
         })
         .collect();
 
-    if results.len() >= limit {
+    // A sector filter is a catalog question; the provider cannot answer it.
+    if sector.is_some() || results.len() >= limit {
         results.truncate(limit);
         return results;
     }
@@ -230,7 +256,12 @@ pub fn provider_symbol_for(id: &InstrumentId) -> String {
             "IXIC" => "^IXIC".to_string(),
             "DJI" | "DJIA" => "^DJI".to_string(),
             "N225" | "NIKKEI" => "^N225".to_string(),
-            "TOPIX" => "^TPX".to_string(),
+            // TOPIX is deliberately absent. The provider serves no cash
+            // TOPIX index under any ticker -- only ETFs tracking it and the
+            // `TPY=F` future. Mapping the index onto the future would answer
+            // a question about one instrument with prices from another, so
+            // the catalog does not offer it and a search for "TOPIX" returns
+            // the tracking ETFs instead, which is the actionable answer.
             "VIX" => "^VIX".to_string(),
             other if other.starts_with('^') => symbol,
             _ => symbol,
@@ -277,7 +308,6 @@ pub fn instrument_from_provider_symbol(
         let symbol = raw.trim_start_matches('^').to_string();
         let normalized = match symbol.as_str() {
             "GSPC" => "SPX".to_string(),
-            "TPX" => "TOPIX".to_string(),
             other => other.to_string(),
         };
         return Some((
@@ -373,6 +403,7 @@ impl YahooSearchQuote {
             .unwrap_or_else(|| id.symbol.clone());
 
         Some(SymbolSearchResult {
+            sector: None,
             id,
             display_name,
             display_name_ja: None,
@@ -420,6 +451,35 @@ mod tests {
     fn provider_symbol_maps_nikkei_index() {
         let id = InstrumentId::new("N225", AssetClass::Index);
         assert_eq!(provider_symbol_for(&id), "^N225");
+    }
+
+    #[test]
+    fn every_catalogued_index_maps_to_a_provider_ticker() {
+        // A wrong ticker fails as "this index has no data", which reads as an
+        // outage rather than as a typo -- so each one is pinned here.
+        for (symbol, expected) in [
+            ("SPX", "^GSPC"),
+            ("NDX", "^NDX"),
+            ("DJI", "^DJI"),
+            ("N225", "^N225"),
+            ("VIX", "^VIX"),
+        ] {
+            let id = InstrumentId::new(symbol, AssetClass::Index);
+            assert_eq!(provider_symbol_for(&id), expected, "{symbol}");
+        }
+    }
+
+    #[test]
+    fn an_index_ticker_round_trips_back_to_its_catalogue_symbol() {
+        // Otherwise a search result would carry a symbol the rest of the app
+        // cannot look up again.
+        for symbol in ["SPX", "N225", "DJI", "NDX", "VIX"] {
+            let id = InstrumentId::new(symbol, AssetClass::Index);
+            let provider = provider_symbol_for(&id);
+            let (back, _) =
+                instrument_from_provider_symbol(&provider, Some("INDEX"), None).expect(symbol);
+            assert_eq!(back.symbol, symbol, "{provider}");
+        }
     }
 
     #[tokio::test]

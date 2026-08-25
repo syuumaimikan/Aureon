@@ -22,7 +22,11 @@
     "noResults": "No matching instruments",
     "searching": "Searching…",
     "catalog": "catalog",
-    "live": "live"
+    "live": "live",
+    "allSectors": "All sectors",
+    "noResultsInSector": "Nothing in this sector matches. Sectors classify the bundled catalogue only, so clearing the sector filter searches more widely.",
+    "reachLive": "Searching {count} bundled instruments plus every ticker the live provider lists — if yours is missing, check the spelling rather than assuming it is unsupported.",
+    "reachOffline": "Searching {count} bundled instruments. Live symbol lookup is switched off in this deployment, so tickers outside the catalogue will not appear."
   },
   "modelPicker": {
     "label": "Model",

@@ -365,7 +365,6 @@ SPX|S and P 500 Index|S&P500種指数|index|SP
 NDX|Nasdaq 100 Index|ナスダック100指数|index|NASDAQ
 DJI|Dow Jones Industrial Average|ダウ工業株30種平均|index|NYSE
 N225|Nikkei 225|日経平均株価|index|TSE
-TOPIX|TOPIX|東証株価指数|index|TSE
 VIX|CBOE Volatility Index|VIX指数|index|CBOE
 XAUUSD|Gold Spot / US Dollar|金/米ドル|commodity|
 XAGUSD|Silver Spot / US Dollar|銀/米ドル|commodity|
@@ -481,14 +480,39 @@ pub fn find_symbol(symbol: &str, exchange: Option<&str>) -> Option<&'static Cata
 
 /// Substring match over symbol and both localized names, best matches first.
 pub fn search_catalog(query: &str, limit: usize) -> Vec<&'static CatalogEntry> {
+    search_catalog_in_sector(query, None, limit)
+}
+
+/// Search the catalog, optionally within one sector.
+///
+/// The sector narrows the set *before* ranking rather than after. Filtering
+/// afterwards means an empty query returns the first `limit` entries of the
+/// whole catalog and then discards almost all of them — a sector with
+/// seventeen members would show one or two, which reads as a sector that is
+/// nearly empty rather than as a filter applied in the wrong order.
+pub fn search_catalog_in_sector(
+    query: &str,
+    sector: Option<&str>,
+    limit: usize,
+) -> Vec<&'static CatalogEntry> {
     let trimmed = query.trim();
     let needle = trimmed.to_ascii_lowercase();
+
+    let in_sector = |entry: &&'static CatalogEntry| match sector {
+        Some(wanted) => entry
+            .sector
+            .as_deref()
+            .is_some_and(|value| value.eq_ignore_ascii_case(wanted)),
+        None => true,
+    };
+
     if needle.is_empty() {
-        return catalog().iter().take(limit).collect();
+        return catalog().iter().filter(in_sector).take(limit).collect();
     }
 
     let mut scored: Vec<(u8, &'static CatalogEntry)> = catalog()
         .iter()
+        .filter(in_sector)
         .filter_map(|entry| {
             let symbol = entry.id.symbol.to_ascii_lowercase();
             let name = entry.display_name.to_ascii_lowercase();
@@ -569,5 +593,66 @@ mod tests {
                 entry.id.symbol
             );
         }
+    }
+}
+
+/// Every sector the catalog uses, with how many instruments carry it.
+///
+/// Derived from the catalog rather than hard-coded, so a sector cannot appear
+/// in a filter that matches nothing — an empty result from a filter the app
+/// itself offered reads as a broken search.
+pub fn sectors() -> Vec<(String, usize)> {
+    let mut counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+
+    for entry in full_catalog() {
+        if let Some(sector) = entry.sector.as_ref() {
+            *counts.entry(sector.clone()).or_insert(0) += 1;
+        }
+    }
+
+    // Commonest first: the sectors a user is most likely to want are the ones
+    // with the most to show.
+    let mut ordered: Vec<(String, usize)> = counts.into_iter().collect();
+    ordered.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
+    ordered
+}
+
+#[cfg(test)]
+mod sector_tests {
+    use super::*;
+
+    #[test]
+    fn the_catalog_reports_sectors_it_actually_uses() {
+        let sectors = sectors();
+        assert!(!sectors.is_empty());
+
+        // Every listed sector matches at least one instrument. A filter the
+        // app offers that returns nothing reads as a broken search.
+        for (name, count) in &sectors {
+            assert!(*count > 0, "{name} was listed with no instruments");
+            assert!(
+                full_catalog()
+                    .iter()
+                    .any(|entry| entry.sector.as_deref() == Some(name.as_str())),
+                "{name} matches nothing in the catalog"
+            );
+        }
+    }
+
+    #[test]
+    fn sectors_are_listed_commonest_first() {
+        let sectors = sectors();
+        for pair in sectors.windows(2) {
+            assert!(pair[0].1 >= pair[1].1, "{:?} before {:?}", pair[0], pair[1]);
+        }
+    }
+
+    #[test]
+    fn both_markets_contribute_sectors() {
+        // A sector list built from only the US block would silently make the
+        // filter useless for Japanese equities.
+        let names: Vec<String> = sectors().into_iter().map(|(name, _)| name).collect();
+        assert!(names.iter().any(|name| name == "Technology"), "{names:?}");
+        assert!(names.iter().any(|name| name == "Automobile"), "{names:?}");
     }
 }

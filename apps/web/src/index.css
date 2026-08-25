@@ -2322,3 +2322,21 @@ a.wire-item__headline:hover {
     display: none;
   }
 }
+
+/* ------------------------------------------------------ search filtering */
+
+.symbol-search__filters--sectors {
+  /* The sector list is long. It wraps to at most a few rows and scrolls
+     beyond that, so it never pushes the results out of the panel. */
+  max-height: 74px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+}
+
+.symbol-search__reach {
+  border-top: 1px solid var(--border);
+  padding: 6px 8px 2px;
+  margin: 0;
+  line-height: 1.45;
+}

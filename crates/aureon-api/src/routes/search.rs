@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use aureon_market::{
-    catalog_for_venue, full_catalog, resolve_symbols, CatalogEntry, MarketVenue, SymbolSearchResult,
+    catalog_for_venue, full_catalog, resolve_symbols_in_sector, CatalogEntry, MarketVenue,
+    SymbolSearchResult,
 };
 use axum::{
     extract::{Query, State},
@@ -17,6 +18,8 @@ pub struct SymbolSearchQuery {
     pub q: Option<String>,
     /// Narrow to one venue (`tse`, `us`, `crypto`, `forex`, `index`, `commodity`).
     pub venue: Option<String>,
+    /// Narrow to one sector, as listed by `/api/v1/sectors`.
+    pub sector: Option<String>,
     pub limit: Option<usize>,
 }
 
@@ -25,6 +28,14 @@ pub struct SymbolSearchResponse {
     pub query: String,
     pub count: usize,
     pub results: Vec<SymbolSearchResult>,
+    /// Whether a live provider is answering as well as the bundled catalog.
+    ///
+    /// Sent so a client can say so. Without it the catalog looks like the
+    /// whole of what exists, and a user who does not find their ticker
+    /// concludes it is unsupported rather than mistyped.
+    pub live_lookup: bool,
+    /// How many instruments the bundled catalog holds, for the same reason.
+    pub catalog_size: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -54,26 +65,61 @@ pub async fn search_symbols(
     let limit = query.limit.unwrap_or(20).clamp(1, 50);
 
     let requested_venue = query.venue.as_deref().map(parse_venue).transpose()?;
+    let requested_sector = query
+        .sector
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
 
-    // Fetch extra when filtering, since the venue filter runs after ranking.
-    let fetch_limit = if requested_venue.is_some() {
+    // Fetch extra when filtering, since both filters run after ranking.
+    let filtering = requested_venue.is_some() || requested_sector.is_some();
+    let fetch_limit = if filtering {
         (limit * 3).min(50)
     } else {
         limit
     };
 
-    let mut results = resolve_symbols(state.symbol_search.as_deref(), &text, fetch_limit).await;
+    let mut results = resolve_symbols_in_sector(
+        state.symbol_search.as_deref(),
+        &text,
+        requested_sector.as_deref(),
+        fetch_limit,
+    )
+    .await;
 
     if let Some(venue) = requested_venue {
         results.retain(|result| result.venue == venue);
     }
+
     results.truncate(limit);
 
     Ok(Json(SymbolSearchResponse {
         query: text,
         count: results.len(),
         results,
+        live_lookup: state.symbol_search.is_some(),
+        catalog_size: full_catalog().len(),
     }))
+}
+
+#[derive(Debug, Serialize)]
+pub struct SectorSummary {
+    pub name: String,
+    pub instrument_count: usize,
+}
+
+/// Sectors the catalog can filter by.
+pub async fn list_sectors() -> Json<Vec<SectorSummary>> {
+    Json(
+        aureon_market::sectors()
+            .into_iter()
+            .map(|(name, instrument_count)| SectorSummary {
+                name,
+                instrument_count,
+            })
+            .collect(),
+    )
 }
 
 /// The full bundled catalog, optionally narrowed to one venue.

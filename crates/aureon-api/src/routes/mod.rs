@@ -164,6 +164,7 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
         .route("/api/v1/demo/session", post(demo::start_session))
         .route("/api/v1/demo/session", delete(demo::end_session))
         .route("/api/v1/demo/mode", put(demo::set_mode))
+        .route("/api/v1/sectors", get(search::list_sectors))
         // Exchange connections: read-only API keys, and syncing from them.
         .route("/api/v1/exchanges", get(exchanges::list_venues))
         .route(
