@@ -1,3 +1,6 @@
+pub mod monte_carlo;
+pub mod var;
+
 use aureon_core::{candle_closes_to_f64, AiPrediction, Candle, SignalDirection};
 use serde::{Deserialize, Serialize};
 
