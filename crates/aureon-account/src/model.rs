@@ -326,10 +326,7 @@ impl Account {
             return Ok(());
         }
 
-        let limit = self
-            .settings
-            .ai_watchlist_limit
-            .min(MAX_AI_WATCHLIST_LIMIT);
+        let limit = self.settings.ai_watchlist_limit.min(MAX_AI_WATCHLIST_LIMIT);
         if self.ai_watchlist.len() >= limit {
             return Err(AccountError::LimitReached(format!(
                 "the AI watchlist holds {limit} instruments; raise the limit in settings or \
@@ -585,17 +582,23 @@ mod tests {
 
     #[test]
     fn alert_settings_reject_nonsense() {
-        let mut alerts = AlertSettings::default();
-        alerts.price_move_threshold = 5.0;
-        assert!(alerts.validate().is_err());
+        let too_large = AlertSettings {
+            price_move_threshold: 5.0,
+            ..AlertSettings::default()
+        };
+        assert!(too_large.validate().is_err());
 
-        let mut alerts = AlertSettings::default();
-        alerts.min_forecast_confidence = 1.5;
-        assert!(alerts.validate().is_err());
+        let impossible_confidence = AlertSettings {
+            min_forecast_confidence: 1.5,
+            ..AlertSettings::default()
+        };
+        assert!(impossible_confidence.validate().is_err());
 
-        let mut alerts = AlertSettings::default();
-        alerts.lookback_bars = 0;
-        assert!(alerts.validate().is_err());
+        let no_lookback = AlertSettings {
+            lookback_bars: 0,
+            ..AlertSettings::default()
+        };
+        assert!(no_lookback.validate().is_err());
     }
 
     #[test]

@@ -137,7 +137,9 @@ pub fn train<B: AutodiffBackend>(
                 continue;
             }
 
-            let features = train_features.clone().slice([start..end, 0..feature_width(dataset)]);
+            let features = train_features
+                .clone()
+                .slice([start..end, 0..feature_width(dataset)]);
             let targets = train_targets.clone().slice([start..end, 0..1]);
 
             let loss = model.loss(features, targets);
@@ -256,8 +258,7 @@ fn baseline_mean_squared_error(dataset: &Dataset) -> f64 {
         return 0.0;
     }
 
-    let train_mean =
-        dataset.train_targets.iter().sum::<f64>() / dataset.train_targets.len() as f64;
+    let train_mean = dataset.train_targets.iter().sum::<f64>() / dataset.train_targets.len() as f64;
     dataset
         .validation_targets
         .iter()
@@ -412,7 +413,9 @@ mod tests {
         // and target. A trainer that reports skill here is leaking.
         let mut state = 12_345u64;
         let mut next = || {
-            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
             ((state >> 33) as f64 / (1u64 << 31) as f64) - 0.5
         };
 

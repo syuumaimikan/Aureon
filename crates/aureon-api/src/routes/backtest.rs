@@ -518,7 +518,7 @@ async fn load_filtered_instruments(
                 .unwrap_or(true)
         })
         .filter(|instrument| {
-            exchange_filter.as_ref().map_or(true, |exchange| {
+            exchange_filter.as_ref().is_none_or(|exchange| {
                 instrument
                     .id
                     .exchange

@@ -165,8 +165,10 @@ fn too_little_history_blocks_evaluation() {
         enabled: true,
     };
 
-    let decision =
-        StrategyEngine::evaluate(&strategy(vec![rule], StrategyGuards::default()), &context(&series));
+    let decision = StrategyEngine::evaluate(
+        &strategy(vec![rule], StrategyGuards::default()),
+        &context(&series),
+    );
     assert!(matches!(
         decision.blocked_by,
         Some(Blocker::InsufficientHistory { .. })
@@ -184,10 +186,8 @@ fn the_position_cap_trims_an_oversized_rule() {
         ..StrategyGuards::default()
     };
 
-    let decision = StrategyEngine::evaluate(
-        &strategy(vec![always_buy(1.0)], guards),
-        &context(&series),
-    );
+    let decision =
+        StrategyEngine::evaluate(&strategy(vec![always_buy(1.0)], guards), &context(&series));
 
     let order = decision.order.expect("should still trade, but smaller");
     assert!(
@@ -226,8 +226,10 @@ fn a_closed_market_blocks_trading() {
     let mut ctx = context(&series);
     ctx.market_open = false;
 
-    let decision =
-        StrategyEngine::evaluate(&strategy(vec![always_buy(0.2)], StrategyGuards::default()), &ctx);
+    let decision = StrategyEngine::evaluate(
+        &strategy(vec![always_buy(0.2)], StrategyGuards::default()),
+        &ctx,
+    );
     assert_eq!(decision.blocked_by, Some(Blocker::MarketClosed));
 }
 
@@ -292,8 +294,10 @@ fn the_risk_engine_can_veto_an_entry() {
         risk_allows_trade: false,
     });
 
-    let decision =
-        StrategyEngine::evaluate(&strategy(vec![always_buy(0.2)], StrategyGuards::default()), &ctx);
+    let decision = StrategyEngine::evaluate(
+        &strategy(vec![always_buy(0.2)], StrategyGuards::default()),
+        &ctx,
+    );
     assert_eq!(decision.blocked_by, Some(Blocker::RiskEngineVeto));
 }
 
@@ -474,8 +478,7 @@ fn selling_more_than_held_is_clamped_not_shorted() {
         unrealized_pnl_pct: 0.0,
     });
 
-    let decision =
-        StrategyEngine::evaluate(&strategy(vec![rule], StrategyGuards::default()), &ctx);
+    let decision = StrategyEngine::evaluate(&strategy(vec![rule], StrategyGuards::default()), &ctx);
     let order = decision.order.expect("should sell what is held");
     assert!((order.quantity - 7.0).abs() < 1e-9, "{order:?}");
 }
@@ -533,7 +536,10 @@ fn conditions_compose_with_and_or_not() {
     .is_some());
 
     assert!(StrategyEngine::evaluate(
-        &strategy(vec![rule(falsy.clone(), "and-false")], StrategyGuards::default()),
+        &strategy(
+            vec![rule(falsy.clone(), "and-false")],
+            StrategyGuards::default()
+        ),
         &ctx
     )
     .order

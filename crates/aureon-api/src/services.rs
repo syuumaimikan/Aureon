@@ -692,7 +692,9 @@ pub async fn scan_account_alerts(
                 horizon,
             );
             (
-                Some(decimal_to_f64(&ensemble.decision.prediction.expected_return)),
+                Some(decimal_to_f64(
+                    &ensemble.decision.prediction.expected_return,
+                )),
                 Some(ensemble.decision.prediction.confidence_score),
             )
         } else {
@@ -722,9 +724,7 @@ pub async fn scan_account_alerts(
         let last_for = |kind: AlertKind| -> Option<chrono::DateTime<Utc>> {
             existing
                 .iter()
-                .filter(|alert| {
-                    alert.kind == kind && alert.instrument.same_instrument(reference)
-                })
+                .filter(|alert| alert.kind == kind && alert.instrument.same_instrument(reference))
                 .map(|alert| alert.triggered_at)
                 .max()
         };

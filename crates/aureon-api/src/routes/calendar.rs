@@ -7,9 +7,7 @@
 
 use std::sync::Arc;
 
-use aureon_core::{
-    AssetClass, MarketCalendar, MarketStatus, SessionWindow, EarlyClose, Holiday,
-};
+use aureon_core::{AssetClass, EarlyClose, Holiday, MarketCalendar, MarketStatus, SessionWindow};
 use aureon_market::find_symbol;
 use axum::{
     extract::{Query, State},

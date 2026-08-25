@@ -179,7 +179,11 @@ async fn run_single(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     )
     .await?;
 
-    print_report(&instrument.symbol, &artifacts.report, artifacts.candles_used);
+    print_report(
+        &instrument.symbol,
+        &artifacts.report,
+        artifacts.candles_used,
+    );
 
     let directory = model_directory(
         &args.output_root,

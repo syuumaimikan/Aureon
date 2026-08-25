@@ -162,12 +162,13 @@ pub async fn assess_goal(
             horizon_days: assessment.days_remaining.clamp(1, 365 * 30) as u32,
             paths: 4_000,
             seed: 0x5EED_A11E,
-            contribution: goal.monthly_contribution.filter(|a| *a > 0.0).map(|amount| {
-                PeriodicContribution {
+            contribution: goal
+                .monthly_contribution
+                .filter(|a| *a > 0.0)
+                .map(|amount| PeriodicContribution {
                     amount,
                     every_days: 30,
-                }
-            }),
+                }),
         };
         let (projection, terminals) = Projector::project_with_outcomes(&request);
         Some(projection.probability_of_reaching(goal.target_amount, &terminals))
@@ -270,8 +271,7 @@ async fn estimate_holdings(
                 // does that every year, which is exactly how these tools end
                 // up lying.
                 let annual_drift = (mean * TRADING_DAYS_PER_YEAR).clamp(-0.30, 0.20);
-                let annual_volatility =
-                    (daily_vol * TRADING_DAYS_PER_YEAR.sqrt()).clamp(0.05, 2.0);
+                let annual_volatility = (daily_vol * TRADING_DAYS_PER_YEAR.sqrt()).clamp(0.05, 2.0);
                 (annual_drift, annual_volatility, candles.len())
             }
             _ => (0.06, 0.20, 0),

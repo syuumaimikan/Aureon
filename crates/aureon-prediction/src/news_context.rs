@@ -255,7 +255,10 @@ mod tests {
             },
         );
 
-        assert!(!record.applied, "one obscure post should not move a forecast");
+        assert!(
+            !record.applied,
+            "one obscure post should not move a forecast"
+        );
     }
 
     #[test]
@@ -266,7 +269,10 @@ mod tests {
             + adjusted.probabilities.neutral
             + adjusted.probabilities.bearish;
 
-        assert!((total - 1.0).abs() < 1e-9, "probabilities summed to {total}");
+        assert!(
+            (total - 1.0).abs() < 1e-9,
+            "probabilities summed to {total}"
+        );
         assert!(adjusted.probabilities.bullish > base.probabilities.bullish);
     }
 }

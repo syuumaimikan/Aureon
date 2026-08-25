@@ -36,9 +36,8 @@ impl FromRequestParts<Arc<AppState>> for AuthenticatedAccount {
         parts: &mut Parts,
         state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
-        let token = bearer_token(parts).ok_or_else(|| {
-            ApiError::Unauthorized("sign in to use this endpoint".to_string())
-        })?;
+        let token = bearer_token(parts)
+            .ok_or_else(|| ApiError::Unauthorized("sign in to use this endpoint".to_string()))?;
 
         match state.accounts.authenticate(&token).await {
             Ok((account, session)) => Ok(Self { account, session }),

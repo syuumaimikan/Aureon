@@ -40,8 +40,7 @@ struct TestDatabase {
 /// first thing that fails offline is the download, which would silently skip
 /// the whole suite.
 fn installation_dir() -> std::path::PathBuf {
-    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../.tmp/postgresql")
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.tmp/postgresql")
 }
 
 /// Whether a missing database should fail rather than skip.
@@ -253,7 +252,10 @@ async fn a_duplicate_email_is_rejected_by_the_database() {
     // error must arrive as EmailTaken rather than a raw storage failure.
     with_database!(|db| {
         let store = PostgresAccountStore::new(db.pool.clone());
-        store.insert_account(&account("dup@example.com")).await.unwrap();
+        store
+            .insert_account(&account("dup@example.com"))
+            .await
+            .unwrap();
 
         let error = store
             .insert_account(&account("dup@example.com"))
@@ -433,7 +435,11 @@ async fn revoking_every_session_leaves_other_accounts_alone() {
         let removed = store.delete_sessions_for_account(mine.id).await.unwrap();
 
         assert_eq!(removed, 2);
-        assert!(store.sessions_for_account(mine.id).await.unwrap().is_empty());
+        assert!(store
+            .sessions_for_account(mine.id)
+            .await
+            .unwrap()
+            .is_empty());
         assert_eq!(
             store.sessions_for_account(theirs.id).await.unwrap().len(),
             1

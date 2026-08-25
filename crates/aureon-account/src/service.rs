@@ -15,9 +15,7 @@ use chrono::Utc;
 use uuid::Uuid;
 
 use crate::{
-    credentials::{
-        hash_password, verify_password, waste_verification_time, SessionToken,
-    },
+    credentials::{hash_password, verify_password, waste_verification_time, SessionToken},
     error::{AccountError, Result},
     model::{normalize_email, Account, AccountSettings, InstrumentRef},
     session::{Session, DEFAULT_SESSION_DAYS},
@@ -125,7 +123,12 @@ impl AccountStore for InMemoryAccountStore {
     }
 
     async fn delete_session(&self, id: Uuid) -> Result<bool> {
-        Ok(self.sessions.write().map_err(poisoned)?.remove(&id).is_some())
+        Ok(self
+            .sessions
+            .write()
+            .map_err(poisoned)?
+            .remove(&id)
+            .is_some())
     }
 
     async fn sessions_for_account(&self, account_id: Uuid) -> Result<Vec<Session>> {
@@ -137,7 +140,7 @@ impl AccountStore for InMemoryAccountStore {
             .filter(|session| session.account_id == account_id)
             .cloned()
             .collect();
-        sessions.sort_by(|left, right| right.last_seen_at.cmp(&left.last_seen_at));
+        sessions.sort_by_key(|session| std::cmp::Reverse(session.last_seen_at));
         Ok(sessions)
     }
 
@@ -220,7 +223,12 @@ impl AccountService {
     /// Every failure returns the same error and costs roughly the same time,
     /// so the endpoint cannot be used to discover which addresses are
     /// registered.
-    pub async fn sign_in(&self, email: &str, password: &str, device_label: &str) -> Result<SignInResult> {
+    pub async fn sign_in(
+        &self,
+        email: &str,
+        password: &str,
+        device_label: &str,
+    ) -> Result<SignInResult> {
         let email = normalize_email(email).unwrap_or_default();
 
         let Some(account) = self.store.find_by_email(&email).await? else {
@@ -307,7 +315,11 @@ impl AccountService {
         new_password: &str,
         device_label: &str,
     ) -> Result<SignInResult> {
-        let mut account = self.store.find_by_id(account_id).await?.ok_or(AccountError::NotFound)?;
+        let mut account = self
+            .store
+            .find_by_id(account_id)
+            .await?
+            .ok_or(AccountError::NotFound)?;
 
         if !verify_password(current_password, &account.password_hash)? {
             return Err(AccountError::InvalidCredentials);
@@ -333,27 +345,48 @@ impl AccountService {
         account_id: Uuid,
         settings: AccountSettings,
     ) -> Result<(Account, Vec<InstrumentRef>)> {
-        let mut account = self.store.find_by_id(account_id).await?.ok_or(AccountError::NotFound)?;
+        let mut account = self
+            .store
+            .find_by_id(account_id)
+            .await?
+            .ok_or(AccountError::NotFound)?;
         let dropped = account.apply_settings(settings)?;
         self.store.update_account(&account).await?;
         Ok((account, dropped))
     }
 
-    pub async fn add_favorite(&self, account_id: Uuid, reference: InstrumentRef) -> Result<Account> {
-        self.mutate(account_id, |account| account.add_favorite(reference.clone())).await
+    pub async fn add_favorite(
+        &self,
+        account_id: Uuid,
+        reference: InstrumentRef,
+    ) -> Result<Account> {
+        self.mutate(account_id, |account| {
+            account.add_favorite(reference.clone())
+        })
+        .await
     }
 
-    pub async fn remove_favorite(&self, account_id: Uuid, reference: &InstrumentRef) -> Result<Account> {
+    pub async fn remove_favorite(
+        &self,
+        account_id: Uuid,
+        reference: &InstrumentRef,
+    ) -> Result<Account> {
         self.mutate(account_id, |account| {
             account.remove_favorite(reference);
             Ok(())
-        }).await
+        })
+        .await
     }
 
-    pub async fn add_to_watchlist(&self, account_id: Uuid, reference: InstrumentRef) -> Result<Account> {
+    pub async fn add_to_watchlist(
+        &self,
+        account_id: Uuid,
+        reference: InstrumentRef,
+    ) -> Result<Account> {
         self.mutate(account_id, |account| {
             account.add_to_watchlist(reference.clone())
-        }).await
+        })
+        .await
     }
 
     pub async fn remove_from_watchlist(
@@ -364,20 +397,29 @@ impl AccountService {
         self.mutate(account_id, |account| {
             account.remove_from_watchlist(reference);
             Ok(())
-        }).await
+        })
+        .await
     }
 
     async fn mutate<F>(&self, account_id: Uuid, apply: F) -> Result<Account>
     where
         F: FnOnce(&mut Account) -> Result<()>,
     {
-        let mut account = self.store.find_by_id(account_id).await?.ok_or(AccountError::NotFound)?;
+        let mut account = self
+            .store
+            .find_by_id(account_id)
+            .await?
+            .ok_or(AccountError::NotFound)?;
         apply(&mut account)?;
         self.store.update_account(&account).await?;
         Ok(account)
     }
 
-    async fn start_session(&self, account_id: Uuid, device_label: &str) -> Result<(Session, String)> {
+    async fn start_session(
+        &self,
+        account_id: Uuid,
+        device_label: &str,
+    ) -> Result<(Session, String)> {
         let token = SessionToken::generate();
         let session = Session::new(
             account_id,

@@ -27,8 +27,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let settings = Settings {
         data_dir: data_dir.clone(),
         // Share the binaries the integration tests already downloaded.
-        installation_dir: PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.tmp/postgresql"),
+        installation_dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.tmp/postgresql"),
         releases_url: "https://github.com/zonkyio/embedded-postgres-binaries".to_string(),
         // A fixed port keeps the printed URL stable across restarts of this
         // helper, which matters when a shell script holds onto it.

@@ -381,8 +381,7 @@ impl StrategyEngine {
                 if guards.respect_risk_engine {
                     if let Some(ai) = context.ai.as_ref() {
                         if !ai.risk_allows_trade {
-                            explanation
-                                .push("the risk engine refused a new position".to_string());
+                            explanation.push("the risk engine refused a new position".to_string());
                             return finish(None, Some(Blocker::RiskEngineVeto), explanation);
                         }
                     }
@@ -596,12 +595,12 @@ impl StrategyEngine {
 
             Condition::MarketOpen => context.market_open,
 
-            Condition::All { conditions } => conditions
-                .iter()
-                .all(|inner| Self::matches(inner, context)),
-            Condition::Any { conditions } => conditions
-                .iter()
-                .any(|inner| Self::matches(inner, context)),
+            Condition::All { conditions } => {
+                conditions.iter().all(|inner| Self::matches(inner, context))
+            }
+            Condition::Any { conditions } => {
+                conditions.iter().any(|inner| Self::matches(inner, context))
+            }
             Condition::Not { condition } => !Self::matches(condition, context),
         }
     }

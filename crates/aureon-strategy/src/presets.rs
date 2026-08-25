@@ -322,9 +322,6 @@ mod tests {
             direction: crate::rules::CrossDirection::Above,
         };
         let json = serde_json::to_string(&condition).unwrap();
-        assert_eq!(
-            serde_json::from_str::<Condition>(&json).unwrap(),
-            condition
-        );
+        assert_eq!(serde_json::from_str::<Condition>(&json).unwrap(), condition);
     }
 }

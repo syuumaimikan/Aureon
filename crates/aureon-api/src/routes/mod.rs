@@ -13,8 +13,8 @@ pub mod models;
 pub mod news;
 pub mod paper_trading;
 pub mod search;
-pub mod stream;
 pub mod strategies;
+pub mod stream;
 pub mod trading;
 
 use crate::state::AppState;
@@ -101,7 +101,10 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
             "/api/v1/account/favorites/remove",
             post(accounts::remove_favorite),
         )
-        .route("/api/v1/account/watchlist", post(accounts::add_to_watchlist))
+        .route(
+            "/api/v1/account/watchlist",
+            post(accounts::add_to_watchlist),
+        )
         .route(
             "/api/v1/account/watchlist/remove",
             post(accounts::remove_from_watchlist),
@@ -128,7 +131,10 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
             post(strategies::evaluate_draft),
         )
         .route("/api/v1/strategies/:id", get(strategies::get_strategy))
-        .route("/api/v1/strategies/:id", delete(strategies::delete_strategy))
+        .route(
+            "/api/v1/strategies/:id",
+            delete(strategies::delete_strategy),
+        )
         .route(
             "/api/v1/strategies/:id/evaluate",
             get(strategies::evaluate_strategy),
@@ -138,7 +144,10 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
             post(strategies::execute_strategy),
         )
         // Goals and projection
-        .route("/api/v1/portfolio/projection", get(goals::project_portfolio))
+        .route(
+            "/api/v1/portfolio/projection",
+            get(goals::project_portfolio),
+        )
         .route("/api/v1/goals", get(goals::list_goals))
         .route("/api/v1/goals", post(goals::save_goal))
         .route("/api/v1/goals/assess", post(goals::assess_goal))
@@ -146,7 +155,10 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
         .route("/api/v1/trading/mode", get(trading::get_trading_mode))
         .route("/api/v1/trading/account", get(trading::get_account))
         .route("/api/v1/trading/orders", post(trading::place_order))
-        .route("/api/v1/trading/positions/close", post(trading::close_position))
+        .route(
+            "/api/v1/trading/positions/close",
+            post(trading::close_position),
+        )
         // Legacy paper-trading surface, kept for existing clients
         .route("/api/v1/paper-trading/state", get(paper_trading::get_state))
         .route(

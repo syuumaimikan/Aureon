@@ -26,9 +26,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     indicator::Indicator,
-    rules::{
-        Action, Condition, Rule, Sizing, Strategy, StrategyGuards, StrategyInstrument,
-    },
+    rules::{Action, Condition, Rule, Sizing, Strategy, StrategyGuards, StrategyInstrument},
 };
 
 /// The most of the account that may be risked on one trade, ever.
@@ -232,8 +230,7 @@ impl GoalPlanner {
             years_remaining,
             required_total_return,
             required_annualized_return,
-            required_annualized_return_with_contributions:
-                required_annualized_return_with_contributions,
+            required_annualized_return_with_contributions,
             total_planned_contributions,
             feasibility,
             risk_fraction_per_trade,
@@ -465,10 +462,12 @@ fn describe(
         ),
     };
 
-    if years > 0.0 && matches!(
-        feasibility,
-        Feasibility::Comfortable | Feasibility::Ambitious | Feasibility::Unrealistic
-    ) {
+    if years > 0.0
+        && matches!(
+            feasibility,
+            Feasibility::Comfortable | Feasibility::Ambitious | Feasibility::Unrealistic
+        )
+    {
         if contributions > 0.0 {
             notes_en.push(format!(
                 "Planned deposits of {contributions:.0} cut the required return from {} to {}.",
@@ -507,10 +506,10 @@ fn describe(
             MAX_RISK_FRACTION_PER_TRADE * 100.0,
             MAX_POSITION_FRACTION * 100.0
         ));
-        notes_en.push(
-            "Consider a later deadline, a smaller target, or larger deposits.".to_string(),
-        );
-        notes_ja.push("期限を延ばす、目標額を下げる、積立を増やすことを検討してください。".to_string());
+        notes_en
+            .push("Consider a later deadline, a smaller target, or larger deposits.".to_string());
+        notes_ja
+            .push("期限を延ばす、目標額を下げる、積立を増やすことを検討してください。".to_string());
     }
 
     notes_en.push(

@@ -71,7 +71,7 @@ mod tests {
 
     #[tokio::test]
     async fn fetches_historical_bars_from_provider() {
-        let service = MarketDataService::new(Arc::new(MockMarketDataProvider::default()));
+        let service = MarketDataService::new(Arc::new(MockMarketDataProvider));
         let end = Utc::now();
         let start = end - Duration::minutes(25);
 
@@ -93,7 +93,7 @@ mod tests {
 
     #[tokio::test]
     async fn fetches_quote_from_provider() {
-        let service = MarketDataService::new(Arc::new(MockMarketDataProvider::default()));
+        let service = MarketDataService::new(Arc::new(MockMarketDataProvider));
         let quote = service
             .fetch_quote(InstrumentId::new("AAPL", AssetClass::Stock))
             .await

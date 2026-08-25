@@ -679,11 +679,11 @@ mod tests {
         let candles = (0..24)
             .map(|index| Candle {
                 timestamp: now + Duration::minutes(index),
-                open: Decimal::new(100 + index as i64, 0),
-                high: Decimal::new(101 + index as i64, 0),
-                low: Decimal::new(99 + index as i64, 0),
-                close: Decimal::new(100 + index as i64 * 2, 0),
-                volume: Decimal::new(1_000 + index as i64 * 10, 0),
+                open: Decimal::new(100 + index, 0),
+                high: Decimal::new(101 + index, 0),
+                low: Decimal::new(99 + index, 0),
+                close: Decimal::new(100 + index * 2, 0),
+                volume: Decimal::new(1_000 + index * 10, 0),
             })
             .collect::<Vec<_>>();
 

@@ -78,11 +78,18 @@ struct QuoteTick {
 #[serde(tag = "type", rename_all = "snake_case")]
 enum ServerMessage {
     /// Confirms the active subscription set after any change.
-    Subscribed { symbols: Vec<String>, interval_seconds: u64 },
+    Subscribed {
+        symbols: Vec<String>,
+        interval_seconds: u64,
+    },
     /// A batch of fresh quotes.
-    Quotes { quotes: Vec<QuoteTick> },
+    Quotes {
+        quotes: Vec<QuoteTick>,
+    },
     Pong,
-    Error { message: String },
+    Error {
+        message: String,
+    },
 }
 
 pub async fn quotes_ws(
@@ -209,7 +216,11 @@ fn apply_client_message(
 
 /// Build the starting subscription set from the query string.
 fn initial_subscriptions(query: &StreamQuery) -> Vec<InstrumentId> {
-    if let Some(list) = query.symbols.as_deref().filter(|value| !value.trim().is_empty()) {
+    if let Some(list) = query
+        .symbols
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+    {
         return list
             .split(',')
             .filter_map(|entry| parse_symbol_triple(entry.trim()))

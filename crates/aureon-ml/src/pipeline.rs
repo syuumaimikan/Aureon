@@ -81,9 +81,7 @@ pub fn prepare_dataset(
     }
 
     build_dataset(samples, validation_fraction, horizon).ok_or_else(|| {
-        MlError::InsufficientData(
-            "not enough samples for a train/validation split".to_string(),
-        )
+        MlError::InsufficientData("not enough samples for a train/validation split".to_string())
     })
 }
 

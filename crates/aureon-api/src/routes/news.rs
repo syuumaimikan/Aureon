@@ -43,7 +43,11 @@ pub async fn get_news(
 ) -> Result<Json<NewsResponse>, ApiError> {
     let limit = query.limit.unwrap_or(8).clamp(1, 50);
 
-    let Some(symbol) = query.symbol.as_deref().filter(|value| !value.trim().is_empty()) else {
+    let Some(symbol) = query
+        .symbol
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+    else {
         let items = NewsIntelligence::briefing(limit);
         return Ok(Json(NewsResponse {
             count: items.len(),

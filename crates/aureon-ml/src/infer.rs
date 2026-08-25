@@ -72,11 +72,7 @@ impl<B: Backend> TrainedModel<B> {
     /// Exposed so evaluation can score one bar at a time through exactly the
     /// path the API uses, rather than through a batched shortcut the deployed
     /// code never takes.
-    pub fn predict_scaled_features(
-        &self,
-        scaled: &[f64],
-        device: &B::Device,
-    ) -> Result<f64> {
+    pub fn predict_scaled_features(&self, scaled: &[f64], device: &B::Device) -> Result<f64> {
         if scaled.len() != self.manifest.input_dim {
             return Err(MlError::Tensor(format!(
                 "expected {} features, got {}",
@@ -86,8 +82,7 @@ impl<B: Backend> TrainedModel<B> {
         }
 
         let values: Vec<f32> = scaled.iter().map(|value| *value as f32).collect();
-        let input =
-            Tensor::<B, 2>::from_data(TensorData::new(values, [1, scaled.len()]), device);
+        let input = Tensor::<B, 2>::from_data(TensorData::new(values, [1, scaled.len()]), device);
         let output = self.network.forward(input);
         let scaled_mean = read_scalar(output.mean)?;
 
@@ -116,10 +111,7 @@ impl<B: Backend> TrainedModel<B> {
 
         let scaled = self.manifest.scaler.transform(&raw_features);
         let values: Vec<f32> = scaled.iter().map(|value| *value as f32).collect();
-        let input = Tensor::<B, 2>::from_data(
-            TensorData::new(values, [1, scaled.len()]),
-            device,
-        );
+        let input = Tensor::<B, 2>::from_data(TensorData::new(values, [1, scaled.len()]), device);
 
         let output = self.network.forward(input);
         // The network was fitted on standardized targets, so both the mean and
@@ -134,12 +126,7 @@ impl<B: Backend> TrainedModel<B> {
             .inverse_transform_deviation((scaled_log_variance / 2.0).exp())
             .max(1e-9);
 
-        Ok(self.build_prediction(
-            instrument,
-            mean_log_return,
-            standard_deviation,
-            bar_minutes,
-        ))
+        Ok(self.build_prediction(instrument, mean_log_return, standard_deviation, bar_minutes))
     }
 
     fn build_prediction(
@@ -325,8 +312,7 @@ mod tests {
     fn probabilities_sum_to_one() {
         for (mean, deviation) in [(0.0, 0.02), (0.05, 0.01), (-0.03, 0.04), (0.0, 1e-12)] {
             let probabilities = directional_probabilities(mean, deviation);
-            let total =
-                probabilities.bullish + probabilities.neutral + probabilities.bearish;
+            let total = probabilities.bullish + probabilities.neutral + probabilities.bearish;
             assert!(
                 (total - 1.0).abs() < 1e-9,
                 "probabilities for ({mean}, {deviation}) summed to {total}"

@@ -156,9 +156,8 @@ fn sample_sortino(returns: &[f64]) -> f64 {
     if downside.is_empty() {
         return mean.max(0.0) * (returns.len() as f64).sqrt();
     }
-    let downside_std = (downside.iter().map(|value| value.powi(2)).sum::<f64>()
-        / downside.len() as f64)
-        .sqrt();
+    let downside_std =
+        (downside.iter().map(|value| value.powi(2)).sum::<f64>() / downside.len() as f64).sqrt();
     if downside_std.abs() < f64::EPSILON {
         0.0
     } else {

@@ -11,7 +11,7 @@ use aureon_core::{
     decimal_to_f64, AssetClass, MarketCalendar, MarketPhase, OrderType, TradeSide, TradingMode,
 };
 use aureon_paper_trading::{
-    OrderSource, OrderRequest, PaperAccount, PaperTradingEngine, TradingError,
+    OrderRequest, OrderSource, PaperAccount, PaperTradingEngine, TradingError,
 };
 use axum::{
     extract::{Query, State},
@@ -92,9 +92,7 @@ pub struct AccountQuery {
 
 /// What the client is allowed to do, so the UI can render the mode toggle
 /// honestly instead of offering a live switch that would fail.
-pub async fn get_trading_mode(
-    State(state): State<Arc<AppState>>,
-) -> Json<TradingModeResponse> {
+pub async fn get_trading_mode(State(state): State<Arc<AppState>>) -> Json<TradingModeResponse> {
     let mut available_modes = vec![TradingMode::Demo];
     if state.live_trading_enabled {
         available_modes.push(TradingMode::Live);

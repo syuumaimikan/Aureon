@@ -247,7 +247,8 @@ fn explain(
         ),
         format!(
             "Ensemble expected return is {} with {:.0}% model confidence.",
-            prediction.expected_return, prediction.confidence_score * 100.0
+            prediction.expected_return,
+            prediction.confidence_score * 100.0
         ),
         format!(
             "Direction mix: bullish {:.0}% / neutral {:.0}% / bearish {:.0}%.",

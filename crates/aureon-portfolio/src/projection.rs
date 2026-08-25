@@ -143,7 +143,11 @@ impl Rng {
     fn new(seed: u64) -> Self {
         Self {
             // A zero state would stay zero forever.
-            state: if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed },
+            state: if seed == 0 {
+                0x9E37_79B9_7F4A_7C15
+            } else {
+                seed
+            },
             spare: None,
         }
     }
@@ -554,8 +558,11 @@ mod tests {
 
     #[test]
     fn probability_of_reaching_a_target_is_monotonic() {
-        let (result, terminals) =
-            Projector::project_with_outcomes(&request(vec![holding(10_000.0, 0.07, 0.2)], 0.0, 365));
+        let (result, terminals) = Projector::project_with_outcomes(&request(
+            vec![holding(10_000.0, 0.07, 0.2)],
+            0.0,
+            365,
+        ));
 
         let low = result.probability_of_reaching(8_000.0, &terminals);
         let mid = result.probability_of_reaching(11_000.0, &terminals);

@@ -194,10 +194,7 @@ impl AccountStore for PostgresAccountStore {
         Ok(())
     }
 
-    async fn find_session_by_digest(
-        &self,
-        digest: &str,
-    ) -> Result<Option<Session>, AccountError> {
+    async fn find_session_by_digest(&self, digest: &str) -> Result<Option<Session>, AccountError> {
         let row = sqlx::query_as::<_, SessionRow>(
             "SELECT id, account_id, token_digest, device_label, created_at, last_seen_at, \
              expires_at FROM account_sessions WHERE token_digest = $1",
@@ -211,15 +208,13 @@ impl AccountStore for PostgresAccountStore {
     }
 
     async fn update_session(&self, session: &Session) -> Result<(), AccountError> {
-        sqlx::query(
-            "UPDATE account_sessions SET last_seen_at = $2, expires_at = $3 WHERE id = $1",
-        )
-        .bind(session.id)
-        .bind(session.last_seen_at)
-        .bind(session.expires_at)
-        .execute(&self.pool)
-        .await
-        .map_err(map_error)?;
+        sqlx::query("UPDATE account_sessions SET last_seen_at = $2, expires_at = $3 WHERE id = $1")
+            .bind(session.id)
+            .bind(session.last_seen_at)
+            .bind(session.expires_at)
+            .execute(&self.pool)
+            .await
+            .map_err(map_error)?;
 
         Ok(())
     }
@@ -234,10 +229,7 @@ impl AccountStore for PostgresAccountStore {
         Ok(result.rows_affected() > 0)
     }
 
-    async fn sessions_for_account(
-        &self,
-        account_id: Uuid,
-    ) -> Result<Vec<Session>, AccountError> {
+    async fn sessions_for_account(&self, account_id: Uuid) -> Result<Vec<Session>, AccountError> {
         let rows = sqlx::query_as::<_, SessionRow>(
             "SELECT id, account_id, token_digest, device_label, created_at, last_seen_at, \
              expires_at FROM account_sessions WHERE account_id = $1 ORDER BY last_seen_at DESC",
@@ -250,10 +242,7 @@ impl AccountStore for PostgresAccountStore {
         Ok(rows.into_iter().map(Session::from).collect())
     }
 
-    async fn delete_sessions_for_account(
-        &self,
-        account_id: Uuid,
-    ) -> Result<usize, AccountError> {
+    async fn delete_sessions_for_account(&self, account_id: Uuid) -> Result<usize, AccountError> {
         let result = sqlx::query("DELETE FROM account_sessions WHERE account_id = $1")
             .bind(account_id)
             .execute(&self.pool)

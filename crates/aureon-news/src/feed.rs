@@ -136,11 +136,15 @@ impl LiveFeedClient {
     }
 
     /// Retail chatter from Reddit search, sorted by recent activity.
-    pub async fn reddit_pulse(&self, query: &str, aureon_symbol: &str, limit: usize) -> SocialPulse {
+    pub async fn reddit_pulse(
+        &self,
+        query: &str,
+        aureon_symbol: &str,
+        limit: usize,
+    ) -> SocialPulse {
         let encoded = urlencode(query);
         let limit = limit.clamp(1, 50);
-        let url =
-            format!("{REDDIT_SEARCH}?q={encoded}&sort=new&t=week&limit={limit}&type=link");
+        let url = format!("{REDDIT_SEARCH}?q={encoded}&sort=new&t=week&limit={limit}&type=link");
 
         let body = match self.fetch_text(&url).await {
             Ok(body) => body,
@@ -279,7 +283,11 @@ pub fn parse_rss(body: &str, source: &str, symbol: &str, limit: usize) -> Vec<Ne
 /// refreshes instead of piling up as new entries.
 fn stable_id(source: &str, headline: &str) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in source.bytes().chain(b"|".iter().copied()).chain(headline.bytes()) {
+    for byte in source
+        .bytes()
+        .chain(b"|".iter().copied())
+        .chain(headline.bytes())
+    {
         hash ^= u64::from(byte);
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
@@ -295,7 +303,9 @@ fn split_tags(body: &str, tag: &str) -> Vec<String> {
 
     while let Some(start) = body[cursor..].find(&open) {
         let absolute_start = cursor + start;
-        let Some(content_start) = body[absolute_start..].find('>').map(|at| absolute_start + at + 1)
+        let Some(content_start) = body[absolute_start..]
+            .find('>')
+            .map(|at| absolute_start + at + 1)
         else {
             break;
         };
@@ -440,7 +450,8 @@ impl RedditPost {
                 .permalink
                 .map(|path| format!("https://www.reddit.com{path}"))
                 .unwrap_or_default(),
-            posted_at: DateTime::from_timestamp(self.created_utc as i64, 0).unwrap_or_else(Utc::now),
+            posted_at: DateTime::from_timestamp(self.created_utc as i64, 0)
+                .unwrap_or_else(Utc::now),
             score: self.score,
             comment_count: self.num_comments,
             sentiment,
@@ -474,7 +485,10 @@ mod tests {
     fn parses_rss_items() {
         let items = parse_rss(SAMPLE_RSS, "yahoo-finance", "7203", 10);
         assert_eq!(items.len(), 2);
-        assert_eq!(items[0].headline, "Toyota shares surge after record earnings");
+        assert_eq!(
+            items[0].headline,
+            "Toyota shares surge after record earnings"
+        );
         assert_eq!(items[0].url.as_deref(), Some("https://example.com/a"));
         assert_eq!(items[0].related_symbols, vec!["7203".to_string()]);
     }
@@ -514,7 +528,10 @@ mod tests {
 
     #[test]
     fn encodes_japanese_queries() {
-        assert_eq!(urlencode("トヨタ 株価"), "%E3%83%88%E3%83%A8%E3%82%BF%20%E6%A0%AA%E4%BE%A1");
+        assert_eq!(
+            urlencode("トヨタ 株価"),
+            "%E3%83%88%E3%83%A8%E3%82%BF%20%E6%A0%AA%E4%BE%A1"
+        );
     }
 
     #[test]

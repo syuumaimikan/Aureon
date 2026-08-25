@@ -53,11 +53,7 @@ pub async fn search_symbols(
     let text = query.q.unwrap_or_default();
     let limit = query.limit.unwrap_or(20).clamp(1, 50);
 
-    let requested_venue = query
-        .venue
-        .as_deref()
-        .map(parse_venue)
-        .transpose()?;
+    let requested_venue = query.venue.as_deref().map(parse_venue).transpose()?;
 
     // Fetch extra when filtering, since the venue filter runs after ranking.
     let fetch_limit = if requested_venue.is_some() {
@@ -66,12 +62,7 @@ pub async fn search_symbols(
         limit
     };
 
-    let mut results = resolve_symbols(
-        state.symbol_search.as_deref(),
-        &text,
-        fetch_limit,
-    )
-    .await;
+    let mut results = resolve_symbols(state.symbol_search.as_deref(), &text, fetch_limit).await;
 
     if let Some(venue) = requested_venue {
         results.retain(|result| result.venue == venue);

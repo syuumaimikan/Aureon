@@ -132,11 +132,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         instrument = instrument.with_exchange(exchange);
     }
 
-    let directory = model_directory(
-        &args.model_root,
-        &instrument.symbol,
-        &timeframe.to_string(),
-    );
+    let directory = model_directory(&args.model_root, &instrument.symbol, &timeframe.to_string());
     let device = Default::default();
     let model = TrainedModel::<InferenceBackend>::load(&directory, &device).map_err(|error| {
         format!(

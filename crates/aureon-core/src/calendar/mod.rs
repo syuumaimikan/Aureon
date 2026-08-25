@@ -148,8 +148,10 @@ pub struct MarketStatus {
 /// The trading calendar an instrument follows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[derive(Default)]
 pub enum MarketCalendar {
     /// Never closes: crypto.
+    #[default]
     Continuous,
     /// NYSE / NASDAQ: 09:30–16:00 America/New_York, US market holidays,
     /// 13:00 early closes.
@@ -162,12 +164,6 @@ pub enum MarketCalendar {
     /// Futures-backed commodities: Sunday 18:00 through Friday 17:00
     /// America/New_York, with a daily one-hour settlement break.
     Futures,
-}
-
-impl Default for MarketCalendar {
-    fn default() -> Self {
-        Self::Continuous
-    }
 }
 
 impl MarketCalendar {
@@ -348,12 +344,9 @@ impl MarketCalendar {
             Self::Forex => match weekday {
                 Weekday::Sat => Vec::new(),
                 // The week opens Sunday evening in New York.
-                Weekday::Sun => window_to_midnight(
-                    timezone,
-                    local_date,
-                    time(17, 0),
-                    SessionLabel::Continuous,
-                ),
+                Weekday::Sun => {
+                    window_to_midnight(timezone, local_date, time(17, 0), SessionLabel::Continuous)
+                }
                 Weekday::Fri => build_window(
                     timezone,
                     local_date,
@@ -364,22 +357,14 @@ impl MarketCalendar {
                 )
                 .into_iter()
                 .collect(),
-                _ => window_to_midnight(
-                    timezone,
-                    local_date,
-                    midnight(),
-                    SessionLabel::Continuous,
-                ),
+                _ => window_to_midnight(timezone, local_date, midnight(), SessionLabel::Continuous),
             },
 
             Self::Futures => match weekday {
                 Weekday::Sat => Vec::new(),
-                Weekday::Sun => window_to_midnight(
-                    timezone,
-                    local_date,
-                    time(18, 0),
-                    SessionLabel::Continuous,
-                ),
+                Weekday::Sun => {
+                    window_to_midnight(timezone, local_date, time(18, 0), SessionLabel::Continuous)
+                }
                 Weekday::Fri => build_window(
                     timezone,
                     local_date,
@@ -528,9 +513,7 @@ impl MarketCalendar {
             .map(|session| session.close)
             .or_else(|| self.next_close_after(at));
 
-        let is_early_close = todays_sessions
-            .iter()
-            .any(|session| session.is_early_close);
+        let is_early_close = todays_sessions.iter().any(|session| session.is_early_close);
 
         let (reason_en, reason_ja) =
             describe(self, phase, holiday.as_ref(), is_early_close, next_open, at);
@@ -705,18 +688,20 @@ fn describe(
             }
         }
         MarketPhase::Break => (
-            format!(
-                "Midday break. Trading resumes in {}.",
-                until(opens_in)
-            ),
+            format!("Midday break. Trading resumes in {}.", until(opens_in)),
             format!("昼休みです。{}に後場が始まります。", until_ja(opens_in)),
         ),
         MarketPhase::Holiday => {
-            let name_en = holiday.map(|value| value.name_en).unwrap_or("Exchange holiday");
+            let name_en = holiday
+                .map(|value| value.name_en)
+                .unwrap_or("Exchange holiday");
             let name_ja = holiday.map(|value| value.name_ja).unwrap_or("休場日");
             (
                 format!("Closed for {name_en}. Opens in {}.", until(opens_in)),
-                format!("{name_ja}のため休場です。{}に開きます。", until_ja(opens_in)),
+                format!(
+                    "{name_ja}のため休場です。{}に開きます。",
+                    until_ja(opens_in)
+                ),
             )
         }
         MarketPhase::Weekend => (

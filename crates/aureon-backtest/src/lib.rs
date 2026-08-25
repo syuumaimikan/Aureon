@@ -532,7 +532,10 @@ fn ratio_from_returns(returns: &[f64], sortino: bool) -> f64 {
     if variance_source.is_empty() {
         return mean.max(0.0) * (returns.len() as f64).sqrt();
     }
-    let std = (variance_source.iter().map(|value| value.powi(2)).sum::<f64>()
+    let std = (variance_source
+        .iter()
+        .map(|value| value.powi(2))
+        .sum::<f64>()
         / variance_source.len() as f64)
         .sqrt();
     if std.abs() < f64::EPSILON {
@@ -558,11 +561,11 @@ mod tests {
         (0..24)
             .map(|index| Candle {
                 timestamp: now + Duration::minutes(index),
-                open: Decimal::new(100 + index as i64, 0),
-                high: Decimal::new(101 + index as i64, 0),
-                low: Decimal::new(99 + index as i64, 0),
-                close: Decimal::new(100 + index as i64 * 2, 0),
-                volume: Decimal::new(1_000 + index as i64, 0),
+                open: Decimal::new(100 + index, 0),
+                high: Decimal::new(101 + index, 0),
+                low: Decimal::new(99 + index, 0),
+                close: Decimal::new(100 + index * 2, 0),
+                volume: Decimal::new(1_000 + index, 0),
             })
             .collect::<Vec<_>>()
     }

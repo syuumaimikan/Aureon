@@ -339,14 +339,22 @@ mod tests {
         let alerts = detect(&AlertSettings::default(), &snapshot(0.08));
         assert_eq!(alerts.len(), 1);
         assert_eq!(alerts[0].kind, AlertKind::PriceSurge);
-        assert!(alerts[0].title_en.contains("+8.00%"), "{}", alerts[0].title_en);
+        assert!(
+            alerts[0].title_en.contains("+8.00%"),
+            "{}",
+            alerts[0].title_en
+        );
     }
 
     #[test]
     fn a_large_fall_fires_a_drop_alert() {
         let alerts = detect(&AlertSettings::default(), &snapshot(-0.09));
         assert_eq!(alerts[0].kind, AlertKind::PriceDrop);
-        assert!(alerts[0].title_ja.contains("下落"), "{}", alerts[0].title_ja);
+        assert!(
+            alerts[0].title_ja.contains("下落"),
+            "{}",
+            alerts[0].title_ja
+        );
     }
 
     #[test]
@@ -482,13 +490,17 @@ mod tests {
         snap.forecast_return = Some(0.07);
         snap.forecast_confidence = Some(0.8);
 
-        let mut settings = AlertSettings::default();
-        settings.notify_on_price_move = false;
+        let settings = AlertSettings {
+            notify_on_price_move: false,
+            ..AlertSettings::default()
+        };
         let alerts = detect(&settings, &snap);
         assert!(alerts.iter().all(|alert| !alert.kind.is_realised()));
 
-        let mut settings = AlertSettings::default();
-        settings.notify_on_forecast = false;
+        let settings = AlertSettings {
+            notify_on_forecast: false,
+            ..AlertSettings::default()
+        };
         let alerts = detect(&settings, &snap);
         assert!(alerts.iter().all(|alert| alert.kind.is_realised()));
     }
@@ -524,7 +536,11 @@ mod tests {
         snap.forecast_confidence = Some(0.9);
 
         let alerts = detect(&AlertSettings::default(), &snap);
-        assert!(alerts[0].body_en.contains("not a promise"), "{}", alerts[0].body_en);
+        assert!(
+            alerts[0].body_en.contains("not a promise"),
+            "{}",
+            alerts[0].body_en
+        );
         assert!(alerts[0].body_ja.contains("確約ではありません"));
     }
 
@@ -535,7 +551,11 @@ mod tests {
         snap.display_name_ja = String::new();
 
         let alerts = detect(&AlertSettings::default(), &snap);
-        assert!(alerts[0].title_en.contains("7203"), "{}", alerts[0].title_en);
+        assert!(
+            alerts[0].title_en.contains("7203"),
+            "{}",
+            alerts[0].title_en
+        );
     }
 
     #[test]

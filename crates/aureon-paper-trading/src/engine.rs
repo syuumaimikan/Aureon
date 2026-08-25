@@ -171,12 +171,8 @@ impl PaperTradingEngine {
             }
         }
 
-        let realized_pnl = apply_fill_to_position(
-            account,
-            &request.instrument,
-            signed_fill,
-            fill.fill_price,
-        );
+        let realized_pnl =
+            apply_fill_to_position(account, &request.instrument, signed_fill, fill.fill_price);
 
         account.cash += cash_delta;
         account.realized_pnl += realized_pnl;
@@ -351,11 +347,12 @@ fn apply_fill_to_position(
 ) -> f64 {
     let now = Utc::now();
 
-    let Some(index) = account
-        .positions
-        .iter()
-        .position(|position| position.instrument.symbol.eq_ignore_ascii_case(&instrument.symbol))
-    else {
+    let Some(index) = account.positions.iter().position(|position| {
+        position
+            .instrument
+            .symbol
+            .eq_ignore_ascii_case(&instrument.symbol)
+    }) else {
         account.positions.push(PaperPosition {
             instrument: instrument.clone(),
             quantity: signed_fill,
@@ -386,7 +383,8 @@ fn apply_fill_to_position(
     } else {
         // Reducing, closing, or reversing: book P&L on the closed portion.
         let closed_quantity = previous_quantity.abs().min(signed_fill.abs());
-        realized = (fill_price - position.average_price) * closed_quantity * previous_quantity.signum();
+        realized =
+            (fill_price - position.average_price) * closed_quantity * previous_quantity.signum();
 
         if new_quantity.abs() > DUST_QUANTITY && new_quantity.signum() != previous_quantity.signum()
         {
@@ -552,15 +550,14 @@ mod tests {
         buy(&mut account, 99.0, 100.0);
         account.cash = 0.0;
 
-        let receipt =
-            PaperTradingEngine::close_position(
-                &mut account,
-                &instrument(),
-                110.0,
-                OrderSource::Manual,
-                TradingMode::Demo,
-            )
-            .expect("closing should be allowed without buying power");
+        let receipt = PaperTradingEngine::close_position(
+            &mut account,
+            &instrument(),
+            110.0,
+            OrderSource::Manual,
+            TradingMode::Demo,
+        )
+        .expect("closing should be allowed without buying power");
 
         assert!(receipt.position.is_none());
         assert!(account.cash > 0.0);
@@ -603,7 +600,10 @@ mod tests {
         PaperTradingEngine::mark_to_market(&mut account, &prices);
 
         let position = account.position("AAPL").expect("position should exist");
-        assert!(position.mark_price < 200.0, "unrelated quote moved the mark");
+        assert!(
+            position.mark_price < 200.0,
+            "unrelated quote moved the mark"
+        );
     }
 
     #[test]
@@ -626,10 +626,10 @@ mod tests {
         let candles = (0..24)
             .map(|index| Candle {
                 timestamp: now + Duration::minutes(index),
-                open: Decimal::new(100 + index as i64, 0),
-                high: Decimal::new(101 + index as i64, 0),
-                low: Decimal::new(99 + index as i64, 0),
-                close: Decimal::new(100 + index as i64 * 2, 0),
+                open: Decimal::new(100 + index, 0),
+                high: Decimal::new(101 + index, 0),
+                low: Decimal::new(99 + index, 0),
+                close: Decimal::new(100 + index * 2, 0),
                 volume: Decimal::new(1_000, 0),
             })
             .collect::<Vec<_>>();

@@ -129,7 +129,10 @@ fn start_embedded_server(
     let handle = app.handle().clone();
 
     std::thread::spawn(move || {
-        let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+        let runtime = match tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+        {
             Ok(runtime) => runtime,
             Err(error) => {
                 let _ = sender.send(Err(error.to_string()));

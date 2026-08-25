@@ -26,7 +26,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     error::ApiError,
-    services::{build_instrument, historical_request, load_candles, load_news_briefing, load_quote},
+    services::{
+        build_instrument, historical_request, load_candles, load_news_briefing, load_quote,
+    },
     state::AppState,
 };
 
@@ -90,7 +92,12 @@ pub async fn get_forecast(
         .timeframe
         .parse::<Timeframe>()
         .map_err(|_| ApiError::BadRequest("timeframe is invalid".to_string()))?;
-    let requested_model = query.model.as_deref().unwrap_or("ensemble").trim().to_string();
+    let requested_model = query
+        .model
+        .as_deref()
+        .unwrap_or("ensemble")
+        .trim()
+        .to_string();
     let wants_custom_model = requested_model.eq_ignore_ascii_case(CUSTOM_MODEL_KEY)
         || requested_model.eq_ignore_ascii_case("custom");
     // The custom network is selected by name, not by the built-in enum, so

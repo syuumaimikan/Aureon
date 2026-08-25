@@ -124,10 +124,7 @@ mod tests {
         let values: Vec<f32> = (0..rows * FEATURE_DIM)
             .map(|index| (index % 7) as f32 * 0.1 - 0.3)
             .collect();
-        Tensor::from_data(
-            TensorData::new(values, [rows, FEATURE_DIM]),
-            &device,
-        )
+        Tensor::from_data(TensorData::new(values, [rows, FEATURE_DIM]), &device)
     }
 
     #[test]
@@ -164,10 +161,8 @@ mod tests {
     fn loss_is_finite_and_scalar() {
         let device = Default::default();
         let model = ForecastNetConfig::for_features().init::<TestBackend>(&device);
-        let targets = Tensor::<TestBackend, 2>::from_data(
-            TensorData::new(vec![0.01f32; 5], [5, 1]),
-            &device,
-        );
+        let targets =
+            Tensor::<TestBackend, 2>::from_data(TensorData::new(vec![0.01f32; 5], [5, 1]), &device);
 
         let loss = model.loss(batch(5), targets).into_scalar().elem::<f64>();
         assert!(loss.is_finite(), "loss was {loss}");

@@ -105,8 +105,12 @@ pub enum Sizing {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Action {
-    Buy { sizing: Sizing },
-    Sell { sizing: Sizing },
+    Buy {
+        sizing: Sizing,
+    },
+    Sell {
+        sizing: Sizing,
+    },
     /// Flatten whatever is held.
     ClosePosition,
     /// Explicitly do nothing, stopping later rules from being considered.
@@ -224,79 +228,87 @@ impl Strategy {
     /// complete list instead of making the user fix them one at a time.
     pub fn validate(&self) -> Vec<StrategyIssue> {
         let mut issues = Vec::new();
-        let mut issue = |field: &str, message: &str| {
-            issues.push(StrategyIssue {
-                field: field.to_string(),
-                message: message.to_string(),
-            });
+        // Builds an issue rather than pushing one: a closure that captured
+        // `issues` would hold the borrow for its whole scope, and the sizing
+        // checks below need `&mut issues` of their own.
+        let issue = |field: &str, message: &str| StrategyIssue {
+            field: field.to_string(),
+            message: message.to_string(),
         };
 
         if self.name.trim().is_empty() {
-            issue("name", "a strategy needs a name");
+            issues.push(issue("name", "a strategy needs a name"));
         }
         if self.instruments.is_empty() {
-            issue("instruments", "a strategy must trade at least one instrument");
+            issues.push(issue(
+                "instruments",
+                "a strategy must trade at least one instrument",
+            ));
         }
         if self.rules.is_empty() {
-            issue("rules", "a strategy needs at least one rule");
+            issues.push(issue("rules", "a strategy needs at least one rule"));
         }
         if self.rules.iter().all(|rule| !rule.enabled) {
-            issue("rules", "every rule is disabled, so this strategy can never act");
+            issues.push(issue(
+                "rules",
+                "every rule is disabled, so this strategy can never act",
+            ));
         }
 
         for instrument in &self.instruments {
             if instrument.symbol.trim().is_empty() {
-                issue("instruments", "an instrument has no symbol");
+                issues.push(issue("instruments", "an instrument has no symbol"));
             }
-            if instrument.asset_class.parse::<aureon_core::AssetClass>().is_err() {
-                issue(
+            if instrument
+                .asset_class
+                .parse::<aureon_core::AssetClass>()
+                .is_err()
+            {
+                issues.push(issue(
                     "instruments",
                     &format!("unsupported asset class '{}'", instrument.asset_class),
-                );
+                ));
             }
         }
 
         for (index, rule) in self.rules.iter().enumerate() {
             if rule.name.trim().is_empty() {
-                issue(&format!("rules[{index}].name"), "a rule needs a name");
+                issues.push(issue(
+                    &format!("rules[{index}].name"),
+                    "a rule needs a name",
+                ));
             }
         }
-        // Released here so the sizing checks can take their own borrow.
-        drop(issue);
 
         for (index, rule) in self.rules.iter().enumerate() {
             validate_sizing(&rule.action, index, &mut issues);
         }
 
-        let mut issue = |field: &str, message: &str| {
-            issues.push(StrategyIssue {
-                field: field.to_string(),
-                message: message.to_string(),
-            });
-        };
-
         let guards = &self.guards;
         if !(0.0..=1.0).contains(&guards.max_position_fraction)
             || guards.max_position_fraction <= 0.0
         {
-            issue(
+            issues.push(issue(
                 "guards.max_position_fraction",
                 "must be greater than 0 and at most 1",
-            );
+            ));
         }
         if let Some(stop) = guards.stop_loss_pct {
             if !(0.0..1.0).contains(&stop) || stop <= 0.0 {
-                issue("guards.stop_loss_pct", "must be between 0 and 1");
+                issues.push(issue("guards.stop_loss_pct", "must be between 0 and 1"));
             }
         }
         if let Some(target) = guards.take_profit_pct {
             if target <= 0.0 {
-                issue("guards.take_profit_pct", "must be greater than 0");
+                issues.push(issue("guards.take_profit_pct", "must be greater than 0"));
             }
         }
         if let Some(limit) = guards.max_daily_loss_fraction {
             if !(0.0..1.0).contains(&limit) || limit <= 0.0 {
-                issue("guards.max_daily_loss_fraction", "must be between 0 and 1");
+                issues.push(issue(
+                    "guards.max_daily_loss_fraction",
+                    "must be between 0 and 1",
+                ));
             }
         }
 
@@ -371,18 +383,16 @@ fn validate_sizing(action: &Action, index: usize, issues: &mut Vec<StrategyIssue
 /// Deepest history requirement across a condition tree.
 fn condition_history(condition: &Condition) -> usize {
     match condition {
-        Condition::IsAbove { left, right } | Condition::IsBelow { left, right } => left
-            .required_history()
-            .max(right.required_history()),
+        Condition::IsAbove { left, right } | Condition::IsBelow { left, right } => {
+            left.required_history().max(right.required_history())
+        }
         Condition::Crosses { left, right, .. } => {
             // A cross compares this bar against the previous one.
             left.required_history().max(right.required_history()) + 1
         }
-        Condition::All { conditions } | Condition::Any { conditions } => conditions
-            .iter()
-            .map(condition_history)
-            .max()
-            .unwrap_or(1),
+        Condition::All { conditions } | Condition::Any { conditions } => {
+            conditions.iter().map(condition_history).max().unwrap_or(1)
+        }
         Condition::Not { condition } => condition_history(condition),
         _ => 1,
     }
@@ -446,7 +456,9 @@ mod tests {
         let mut rule = buy_rule();
         rule.enabled = false;
         let issues = strategy_with(vec![rule]).validate();
-        assert!(issues.iter().any(|issue| issue.message.contains("disabled")));
+        assert!(issues
+            .iter()
+            .any(|issue| issue.message.contains("disabled")));
     }
 
     #[test]

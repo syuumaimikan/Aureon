@@ -335,9 +335,7 @@ pub fn japan_holidays(year: i32) -> Vec<Holiday> {
         let mut candidate = holiday.date.succ_opt();
         while let Some(day) = candidate {
             let taken = holidays.iter().any(|other| other.date == day)
-                || substitutes
-                    .iter()
-                    .any(|other: &Holiday| other.date == day);
+                || substitutes.iter().any(|other: &Holiday| other.date == day);
             if !taken {
                 substitutes.push(Holiday::new(day, "Substitute Holiday", "振替休日"));
                 break;

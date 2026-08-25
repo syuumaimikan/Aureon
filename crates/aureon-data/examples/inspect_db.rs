@@ -15,11 +15,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     .await?;
     println!("tables: {tables:?}");
 
-    let applied: Vec<(i64, String)> = sqlx::query_as(
-        "SELECT version, description FROM _sqlx_migrations ORDER BY version",
-    )
-    .fetch_all(&pool)
-    .await?;
+    let applied: Vec<(i64, String)> =
+        sqlx::query_as("SELECT version, description FROM _sqlx_migrations ORDER BY version")
+            .fetch_all(&pool)
+            .await?;
     println!("applied migrations:");
     for (version, description) in &applied {
         println!("  {version} {description}");

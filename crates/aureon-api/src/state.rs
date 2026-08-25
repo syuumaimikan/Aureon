@@ -1,6 +1,6 @@
+use aureon_account::{AccountService, AccountStore, Alert};
 use aureon_core::{AppEnvironment, Candle, Quote, TradingMode};
 use aureon_market::{MarketDataService, SymbolSearchProvider};
-use aureon_account::{AccountService, AccountStore, Alert};
 use aureon_ml::CustomModelRegistry;
 use aureon_news::LiveFeedClient;
 use aureon_paper_trading::PaperAccount;

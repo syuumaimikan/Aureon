@@ -30,10 +30,7 @@ pub enum Indicator {
     /// A fixed number, so a rule can compare against a price level.
     Constant { value: f64 },
     /// Another indicator scaled by a factor — `Sma(20) * 1.02` is a 2% band.
-    Scaled {
-        of: Box<Indicator>,
-        factor: f64,
-    },
+    Scaled { of: Box<Indicator>, factor: f64 },
 }
 
 impl Indicator {

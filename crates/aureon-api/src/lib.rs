@@ -27,15 +27,14 @@ pub mod ui;
 
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
-use aureon_core::Timeframe;
 use aureon_account::{AccountStore, InMemoryAccountStore};
+use aureon_core::Timeframe;
 use aureon_data::{
-    connect, run_migrations, seed_default_market_universe, DatabaseConfig,
-    PostgresAccountStore,
+    connect, run_migrations, seed_default_market_universe, DatabaseConfig, PostgresAccountStore,
 };
 use aureon_market::{
-    MarketDataService, MockMarketDataProvider, SymbolSearchProvider, YahooFinanceMarketDataProvider,
-    YahooSymbolSearchProvider,
+    MarketDataService, MockMarketDataProvider, SymbolSearchProvider,
+    YahooFinanceMarketDataProvider, YahooSymbolSearchProvider,
 };
 use aureon_paper_trading::DEFAULT_INITIAL_CASH;
 use axum::Router;
@@ -216,19 +215,20 @@ impl ServerHandle {
     /// [`Self::address`]. Embedders should use that rather than a fixed port,
     /// because a fixed port is a crash whenever anything else already holds it.
     pub async fn spawn(config: ServerConfig) -> std::io::Result<Self> {
-        let state = build_state(&config).await.map_err(|error| {
-            std::io::Error::new(std::io::ErrorKind::Other, error.to_string())
-        })?;
+        let state = build_state(&config)
+            .await
+            .map_err(|error| std::io::Error::other(error.to_string()))?;
         spawn_auto_sync(state.clone(), &config);
 
-        let requested: SocketAddr = format!("{}:{}", config.host, config.port)
-            .parse()
-            .map_err(|error| {
-                std::io::Error::new(
-                    std::io::ErrorKind::InvalidInput,
-                    format!("invalid bind address: {error}"),
-                )
-            })?;
+        let requested: SocketAddr =
+            format!("{}:{}", config.host, config.port)
+                .parse()
+                .map_err(|error| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::InvalidInput,
+                        format!("invalid bind address: {error}"),
+                    )
+                })?;
 
         let listener = TcpListener::bind(requested).await?;
         let address = listener.local_addr()?;

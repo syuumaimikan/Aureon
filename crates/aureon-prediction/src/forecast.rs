@@ -303,7 +303,9 @@ fn build_narrative(
     bar_volatility: f64,
 ) -> ForecastNarrative {
     let final_point = points.last();
-    let median_end = final_point.map(|point| point.median).unwrap_or(anchor_price);
+    let median_end = final_point
+        .map(|point| point.median)
+        .unwrap_or(anchor_price);
     let low_end = final_point
         .map(|point| point.lower_95)
         .unwrap_or(anchor_price);
@@ -366,8 +368,10 @@ fn build_narrative(
             "This forecast is not strong enough to act on: treat it as information only."
                 .to_string(),
         );
-        drivers_ja
-            .push("この予測は売買判断に使えるほど強くありません。参考情報として扱ってください。".to_string());
+        drivers_ja.push(
+            "この予測は売買判断に使えるほど強くありません。参考情報として扱ってください。"
+                .to_string(),
+        );
     }
 
     // Stars reward confidence and punish a wide cone, because a confident call
@@ -445,15 +449,14 @@ mod tests {
 
     #[test]
     fn projects_requested_number_of_future_bars() {
-        let forecast =
-            ForecastEngine::project(
-                &candles(40, 0.5),
-                &prediction(0.02, 0.7),
-                Timeframe::M5,
-                12,
-                MarketCalendar::Continuous,
-            )
-                .expect("forecast should build");
+        let forecast = ForecastEngine::project(
+            &candles(40, 0.5),
+            &prediction(0.02, 0.7),
+            Timeframe::M5,
+            12,
+            MarketCalendar::Continuous,
+        )
+        .expect("forecast should build");
 
         assert_eq!(forecast.points.len(), 12);
         assert_eq!(forecast.candles.len(), 12);
@@ -471,7 +474,7 @@ mod tests {
             3,
             MarketCalendar::Continuous,
         )
-            .expect("forecast should build");
+        .expect("forecast should build");
 
         assert_eq!(forecast.points[0].timestamp, last + Duration::minutes(5));
         assert_eq!(forecast.points[2].timestamp, last + Duration::minutes(15));
@@ -488,7 +491,7 @@ mod tests {
             10,
             MarketCalendar::Continuous,
         )
-            .expect("forecast should build");
+        .expect("forecast should build");
 
         let realized = (forecast.points.last().unwrap().median - anchor) / anchor;
         assert!(
@@ -499,15 +502,14 @@ mod tests {
 
     #[test]
     fn uncertainty_band_widens_with_time() {
-        let forecast =
-            ForecastEngine::project(
-                &candles(40, 0.4),
-                &prediction(0.01, 0.6),
-                Timeframe::M5,
-                10,
-                MarketCalendar::Continuous,
-            )
-                .expect("forecast should build");
+        let forecast = ForecastEngine::project(
+            &candles(40, 0.4),
+            &prediction(0.01, 0.6),
+            Timeframe::M5,
+            10,
+            MarketCalendar::Continuous,
+        )
+        .expect("forecast should build");
 
         let first = forecast.points.first().unwrap();
         let last = forecast.points.last().unwrap();
@@ -531,23 +533,21 @@ mod tests {
             8,
             MarketCalendar::Continuous,
         )
-            .expect("forecast should build");
+        .expect("forecast should build");
 
         assert!(forecast.points.last().unwrap().median < anchor);
     }
 
     #[test]
     fn refuses_to_forecast_without_enough_history() {
-        assert!(
-            ForecastEngine::project(
-                &candles(3, 0.5),
-                &prediction(0.01, 0.6),
-                Timeframe::M5,
-                5,
-                MarketCalendar::Continuous,
-            )
-            .is_none()
-        );
+        assert!(ForecastEngine::project(
+            &candles(3, 0.5),
+            &prediction(0.01, 0.6),
+            Timeframe::M5,
+            5,
+            MarketCalendar::Continuous,
+        )
+        .is_none());
     }
 
     #[test]
@@ -559,15 +559,14 @@ mod tests {
 
     #[test]
     fn scenarios_bracket_the_median() {
-        let forecast =
-            ForecastEngine::project(
-                &candles(40, 0.5),
-                &prediction(0.01, 0.6),
-                Timeframe::M5,
-                6,
-                MarketCalendar::Continuous,
-            )
-                .expect("forecast should build");
+        let forecast = ForecastEngine::project(
+            &candles(40, 0.5),
+            &prediction(0.01, 0.6),
+            Timeframe::M5,
+            6,
+            MarketCalendar::Continuous,
+        )
+        .expect("forecast should build");
 
         let bullish = forecast
             .scenarios

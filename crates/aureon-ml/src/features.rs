@@ -268,13 +268,7 @@ fn volume_ratio(volumes: &[f64], index: usize, recent: usize, baseline: usize) -
 
 /// Where the close sits inside the recent high-low range: -0.5 at the low,
 /// +0.5 at the high.
-fn range_position(
-    highs: &[f64],
-    lows: &[f64],
-    closes: &[f64],
-    index: usize,
-    period: usize,
-) -> f64 {
+fn range_position(highs: &[f64], lows: &[f64], closes: &[f64], index: usize, period: usize) -> f64 {
     if index + 1 < period {
         return 0.0;
     }
@@ -360,7 +354,7 @@ mod tests {
         let last = samples.last().expect("should produce samples");
 
         assert!(
-            last.index + horizon <= series.len() - 1,
+            last.index + horizon < series.len(),
             "sample at {} would need bar {}, series has {}",
             last.index,
             last.index + horizon,

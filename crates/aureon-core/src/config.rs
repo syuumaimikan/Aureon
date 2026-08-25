@@ -5,17 +5,13 @@ pub const SUPPORTED_LANGUAGES: [&str; 2] = ["ja", "en"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[derive(Default)]
 pub enum AppEnvironment {
+    #[default]
     Development,
     Test,
     Staging,
     Production,
-}
-
-impl Default for AppEnvironment {
-    fn default() -> Self {
-        Self::Development
-    }
 }
 
 impl AppEnvironment {

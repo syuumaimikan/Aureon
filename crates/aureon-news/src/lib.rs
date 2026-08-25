@@ -175,7 +175,10 @@ impl NewsIntelligence {
     /// Score a headline into a sentiment label, a signed score, and an event
     /// class. Matching is case-insensitive for Latin text and literal for
     /// Japanese, which has no case to fold.
-    pub fn analyze_headline(headline: &str, symbols: &[String]) -> (SentimentLabel, f64, EventKind) {
+    pub fn analyze_headline(
+        headline: &str,
+        symbols: &[String],
+    ) -> (SentimentLabel, f64, EventKind) {
         let text = headline.to_ascii_lowercase();
         let event = classify_event(&text, headline);
         let mut score: f64 = 0.0;
@@ -298,8 +301,7 @@ impl NewsIntelligence {
         let bias = if total_weight <= f64::EPSILON {
             0.0
         } else {
-            (impact.net_sentiment * headline_weight
-                + social.weighted_sentiment * social_weight)
+            (impact.net_sentiment * headline_weight + social.weighted_sentiment * social_weight)
                 / total_weight
         };
 
@@ -365,14 +367,10 @@ impl NewsIntelligence {
             client.reddit_pulse(query, symbol, limit),
         );
 
-        let mut items: Vec<NewsItem> = yahoo
-            .into_iter()
-            .chain(google)
-            .map(Self::enrich)
-            .collect();
+        let mut items: Vec<NewsItem> = yahoo.into_iter().chain(google).map(Self::enrich).collect();
 
         // Two feeds routinely carry the same story; keep one copy.
-        items.sort_by(|left, right| right.published_at.cmp(&left.published_at));
+        items.sort_by_key(|item| std::cmp::Reverse(item.published_at));
         items.dedup_by(|left, right| left.headline.eq_ignore_ascii_case(&right.headline));
         items.truncate(limit);
 
@@ -446,11 +444,13 @@ fn classify_event(text: &str, original: &str) -> EventKind {
         EventKind::Earnings
     } else if has("fed") || has("inflation") || has("rate") || has("日銀") || has("金利") {
         EventKind::Macro
-    } else if has("sec ") || has("regulation") || has("regulator") || has("規制") || has("当局") {
+    } else if has("sec ") || has("regulation") || has("regulator") || has("規制") || has("当局")
+    {
         EventKind::Regulation
     } else if has("war") || has("sanction") || has("geopolit") || has("制裁") || has("紛争") {
         EventKind::Geopolitics
-    } else if has("launch") || has("product") || has("upgrade") || has("新製品") || has("発売") {
+    } else if has("launch") || has("product") || has("upgrade") || has("新製品") || has("発売")
+    {
         EventKind::Product
     } else if has("etf") || has("inflow") || has("outflow") || has("資金流入") || has("自社株買い")
     {
@@ -516,8 +516,10 @@ mod tests {
 
     #[test]
     fn scores_positive_headline() {
-        let (sentiment, score, event) =
-            NewsIntelligence::analyze_headline("Bitcoin ETF inflows surge", &["BTCUSD".to_string()]);
+        let (sentiment, score, event) = NewsIntelligence::analyze_headline(
+            "Bitcoin ETF inflows surge",
+            &["BTCUSD".to_string()],
+        );
         assert_eq!(sentiment, SentimentLabel::Positive);
         assert!(score > 0.0);
         assert_eq!(event, EventKind::Flow);

@@ -282,11 +282,7 @@ mod tests {
     #[test]
     fn transform_standardizes_training_features() {
         let dataset = build_dataset(samples(200), 0.2, 5).expect("dataset should build");
-        let mean = dataset
-            .train_features
-            .iter()
-            .map(|row| row[0])
-            .sum::<f64>()
+        let mean = dataset.train_features.iter().map(|row| row[0]).sum::<f64>()
             / dataset.train_len() as f64;
 
         assert!(mean.abs() < 1e-6, "scaled training mean was {mean}");

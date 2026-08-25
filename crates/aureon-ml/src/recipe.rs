@@ -225,7 +225,11 @@ pub fn summarize(outcomes: &[RecipeOutcome]) -> RecipeSummary {
     };
 
     let best = succeeded.iter().max_by(|left, right| {
-        let left_score = left.report.as_ref().map(|r| r.skill_score).unwrap_or(f64::MIN);
+        let left_score = left
+            .report
+            .as_ref()
+            .map(|r| r.skill_score)
+            .unwrap_or(f64::MIN);
         let right_score = right
             .report
             .as_ref()
@@ -254,9 +258,8 @@ pub fn summarize(outcomes: &[RecipeOutcome]) -> RecipeSummary {
         median_skill_score,
         mean_directional_accuracy,
         best_symbol: best.map(|outcome| outcome.symbol.clone()),
-        best_skill_score: best.and_then(|outcome| {
-            outcome.report.as_ref().map(|report| report.skill_score)
-        }),
+        best_skill_score: best
+            .and_then(|outcome| outcome.report.as_ref().map(|report| report.skill_score)),
     }
 }
 

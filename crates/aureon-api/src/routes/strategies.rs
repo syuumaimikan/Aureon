@@ -25,8 +25,8 @@ use crate::{
     error::ApiError,
     security::{ensure_paper_trading_enabled, require_api_key},
     services::{
-        build_instrument, historical_request, load_candles, load_news_briefing,
-        load_paper_account, load_quote, save_paper_account,
+        build_instrument, historical_request, load_candles, load_news_briefing, load_paper_account,
+        load_quote, save_paper_account,
     },
     state::AppState,
 };
@@ -268,7 +268,9 @@ fn resolve_instrument(
             .iter()
             .find(|item| item.symbol.eq_ignore_ascii_case(symbol))
             .ok_or_else(|| {
-                ApiError::BadRequest(format!("{symbol} is not one of this strategy's instruments"))
+                ApiError::BadRequest(format!(
+                    "{symbol} is not one of this strategy's instruments"
+                ))
             })?,
         None => strategy
             .instruments

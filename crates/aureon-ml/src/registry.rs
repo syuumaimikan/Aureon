@@ -62,7 +62,7 @@ impl CustomModelRegistry {
             })
             .collect();
 
-        manifests.sort_by(|left, right| right.trained_at.cmp(&left.trained_at));
+        manifests.sort_by_key(|manifest| std::cmp::Reverse(manifest.trained_at));
         manifests
     }
 
@@ -74,7 +74,11 @@ impl CustomModelRegistry {
     }
 
     /// Load (or return the cached) model for a symbol and timeframe.
-    pub fn get(&self, symbol: &str, timeframe: &str) -> Result<Arc<TrainedModel<InferenceBackend>>> {
+    pub fn get(
+        &self,
+        symbol: &str,
+        timeframe: &str,
+    ) -> Result<Arc<TrainedModel<InferenceBackend>>> {
         let key = cache_key(symbol, timeframe);
 
         if let Ok(cache) = self.loaded.read() {
@@ -145,7 +149,9 @@ mod tests {
     #[test]
     fn missing_models_produce_a_clear_error() {
         let registry = CustomModelRegistry::new("does/not/exist");
-        let error = registry.get("AAPL", "d1").expect_err("should not find a model");
+        let error = registry
+            .get("AAPL", "d1")
+            .expect_err("should not find a model");
         assert!(matches!(error, MlError::ModelNotFound(_)));
     }
 
