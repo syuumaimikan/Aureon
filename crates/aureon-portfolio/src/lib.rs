@@ -1,4 +1,5 @@
 pub mod holdings;
+pub mod optimise;
 pub mod projection;
 pub mod store;
 

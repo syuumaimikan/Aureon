@@ -14,6 +14,7 @@ pub mod market;
 pub mod meta;
 pub mod models;
 pub mod news;
+pub mod optimise;
 pub mod paper_trading;
 pub mod plugins;
 pub mod risk;
@@ -170,6 +171,8 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
         .route("/api/v1/sectors", get(search::list_sectors))
         // VaR, CVaR, drawdown and a simulation, reported side by side.
         .route("/api/v1/risk", get(risk::get_risk))
+        // Portfolio optimisation and the correlation behind it.
+        .route("/api/v1/portfolio/optimise", post(optimise::post_optimise))
         // Reading an article in place, as an attributed excerpt.
         .route("/api/v1/news/article", get(news::read_article))
         // How the models are actually doing, measured against what happened.
