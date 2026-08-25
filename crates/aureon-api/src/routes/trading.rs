@@ -8,7 +8,8 @@
 use std::sync::Arc;
 
 use aureon_core::{
-    decimal_to_f64, AssetClass, MarketCalendar, MarketPhase, OrderType, TradeSide, TradingMode,
+    decimal_to_f64, AssetClass, Currency, MarketCalendar, MarketPhase, OrderType, TradeSide,
+    TradingMode,
 };
 use aureon_paper_trading::{
     OrderRequest, OrderSource, PaperAccount, PaperTradingEngine, TradingError,
@@ -24,8 +25,8 @@ use crate::{
     error::ApiError,
     security::{ensure_paper_trading_enabled, require_api_key},
     services::{
-        build_instrument, load_paper_account, load_quote, refresh_paper_account_marks,
-        save_paper_account,
+        build_instrument, load_paper_account, load_quote, price_in_base,
+        refresh_paper_account_marks, save_paper_account,
     },
     state::AppState,
 };
@@ -51,8 +52,18 @@ pub struct PlaceOrderRequest {
 pub struct PlaceOrderResponse {
     pub status: &'static str,
     pub mode: TradingMode,
-    /// Live price the fill was based on.
+    /// Live price the fill was based on, in the instrument's own currency.
     pub quote_price: f64,
+    /// What that price was quoted in.
+    pub quote_currency: String,
+    /// What the account is denominated in.
+    pub account_currency: String,
+    /// The rate used. Reported rather than hidden: a fill at a price the user
+    /// did not see quoted needs an explanation on the receipt, and a stale or
+    /// wrong rate is otherwise invisible.
+    pub fx_rate: f64,
+    /// `quote_price` converted, which is what actually moved the balance.
+    pub price_in_account_currency: f64,
     /// Whether the exchange was trading when this filled.
     pub market_open: bool,
     /// Set when the fill used a price the market is not currently making.
@@ -172,6 +183,19 @@ pub async fn place_order(
 
     let instrument_for_status = instrument.clone();
     let mut account = load_paper_account(&state).await?;
+
+    // The engine is single-currency by construction: everything it touches is
+    // already in the account's currency. This is the boundary that makes that
+    // true. Without it a JPY account buying a USD-quoted share would spend
+    // the dollar figure in yen -- an error that surfaces as profit rather
+    // than as a failure, because every number involved stays plausible.
+    let base: Currency = account
+        .base_currency
+        .parse()
+        .map_err(ApiError::InternalMessage)?;
+    let (mark_price, fx, quoted_currency) =
+        price_in_base(&state, &instrument, quote_price, base).await?;
+
     let receipt = PaperTradingEngine::place_order(
         &mut account,
         OrderRequest {
@@ -180,7 +204,7 @@ pub async fn place_order(
             order_type,
             quantity: payload.quantity,
             notional: payload.notional,
-            mark_price: quote_price,
+            mark_price,
             source: OrderSource::Manual,
         },
         mode,
@@ -195,6 +219,10 @@ pub async fn place_order(
         status: "filled",
         mode,
         quote_price,
+        quote_currency: quoted_currency.code().to_string(),
+        account_currency: base.code().to_string(),
+        fx_rate: fx,
+        price_in_account_currency: mark_price,
         market_open,
         stale_price_warning: warning_en,
         stale_price_warning_ja: warning_ja,
@@ -230,10 +258,21 @@ pub async fn close_position(
 
     let instrument_for_status = instrument.clone();
     let mut account = load_paper_account(&state).await?;
+
+    // Converted for the same reason the opening fill is: the position was
+    // booked in the account's currency, so closing it against the raw quote
+    // would realise a P&L computed from two different currencies.
+    let base: Currency = account
+        .base_currency
+        .parse()
+        .map_err(ApiError::InternalMessage)?;
+    let (close_price, fx, quoted_currency) =
+        price_in_base(&state, &instrument, quote_price, base).await?;
+
     let receipt = PaperTradingEngine::close_position(
         &mut account,
         &instrument,
-        quote_price,
+        close_price,
         OrderSource::Manual,
         mode,
     )
@@ -247,6 +286,10 @@ pub async fn close_position(
         status: "closed",
         mode,
         quote_price,
+        quote_currency: quoted_currency.code().to_string(),
+        account_currency: base.code().to_string(),
+        fx_rate: fx,
+        price_in_account_currency: close_price,
         market_open,
         stale_price_warning: warning_en,
         stale_price_warning_ja: warning_ja,

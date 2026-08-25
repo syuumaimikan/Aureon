@@ -1,4 +1,7 @@
-use aureon_core::{decimal_to_f64, AssetClass, Candle, InstrumentId, Quote, Timeframe};
+use aureon_core::{
+    currency_for_instrument, decimal_to_f64, AssetClass, Candle, Currency, InstrumentId, Quote,
+    Timeframe,
+};
 use aureon_data::{
     AnalysisRunRecord, AnalysisRunRepository, BacktestRunRecord, BacktestRunRepository,
     CandleRepository, CandleWriteRequest, EvaluationRunRecord, EvaluationRunRepository,
@@ -308,12 +311,35 @@ pub async fn refresh_paper_account_marks(state: &AppState) -> Result<PaperAccoun
         .map(|position| position.instrument.clone())
         .collect();
 
+    // Positions were booked in the account's currency, so the marks have to
+    // be in it too. Marking a JPY-denominated book at raw dollar prices would
+    // report a loss of about 99% on every US holding.
+    let base: Currency = account
+        .base_currency
+        .parse()
+        .map_err(ApiError::InternalMessage)?;
+
     let mut prices = HashMap::new();
     for instrument in instruments {
         if let Ok((_, quote)) = load_quote(state, instrument.clone()).await {
             let price = decimal_to_f64(&quote.last_price);
-            if price > 0.0 {
-                prices.insert(instrument.symbol.to_ascii_uppercase(), price);
+            if price <= 0.0 {
+                continue;
+            }
+            match price_in_base(state, &instrument, price, base).await {
+                Ok((converted, _, _)) => {
+                    prices.insert(instrument.symbol.to_ascii_uppercase(), converted);
+                }
+                Err(error) => {
+                    // Left on its previous mark rather than marked at an
+                    // unconverted price, which would be a large fictional
+                    // move rather than a missing update.
+                    warn!(
+                        symbol = %instrument.symbol,
+                        error = ?error,
+                        "could not convert a mark into the account currency;                          keeping the previous mark"
+                    );
+                }
             }
         }
     }
@@ -930,4 +956,90 @@ pub async fn crypto_price_table(
     }
 
     table
+}
+
+// ------------------------------------------------------------------ money
+
+/// How many units of `to` one unit of `from` buys.
+///
+/// # Why this is not optional
+///
+/// The paper-trading engine is single-currency by construction: every number
+/// it touches is already in the account's currency. That property only holds
+/// if something converts at the boundary, and this is it. Without it a
+/// ¥1,000,000 account buying a $310 share spends ¥310 — an error that appears
+/// as profit rather than as a failure, because every individual number stays
+/// plausible.
+///
+/// A missing rate is an error, never a silent 1.0. Treating an unknown rate
+/// as parity is the same bug wearing a different hat.
+pub async fn fx_rate(state: &AppState, from: Currency, to: Currency) -> Result<f64, ApiError> {
+    if from == to {
+        return Ok(1.0);
+    }
+
+    // Quoted one way round or the other; the market publishes USDJPY, not
+    // JPYUSD, so the inverse is taken rather than a second symbol invented.
+    let direct = format!("{}{}", from.code(), to.code());
+    if let Ok(rate) = fx_pair_rate(state, &direct).await {
+        return Ok(rate);
+    }
+
+    let inverse = format!("{}{}", to.code(), from.code());
+    let rate = fx_pair_rate(state, &inverse).await?;
+    if rate <= 0.0 || !rate.is_finite() {
+        return Err(ApiError::ServiceUnavailable(format!(
+            "the {inverse} rate came back as {rate}, which cannot be inverted"
+        )));
+    }
+    Ok(1.0 / rate)
+}
+
+async fn fx_pair_rate(state: &AppState, pair: &str) -> Result<f64, ApiError> {
+    let instrument = InstrumentId {
+        symbol: pair.to_string(),
+        asset_class: AssetClass::Forex,
+        exchange: None,
+    };
+
+    let (_, quote) = load_quote(state, instrument).await?;
+    // The mid, not the last trade: an FX conversion is a valuation, and the
+    // spread on a retail forex feed is wide enough that picking a side would
+    // quietly bias every converted figure the same way.
+    let mid = (quote.bid + quote.ask) / rust_decimal::Decimal::from(2);
+    let rate = decimal_to_f64(&mid);
+
+    if rate <= 0.0 || !rate.is_finite() {
+        return Err(ApiError::ServiceUnavailable(format!(
+            "no usable {pair} rate is available"
+        )));
+    }
+    Ok(rate)
+}
+
+/// Convert a price quoted in an instrument's own currency into `base`.
+///
+/// The instrument's currency is derived from its exchange, not assumed. An
+/// instrument whose venue this build does not recognise is refused rather
+/// than passed through at parity, because passing it through would book a
+/// position at the wrong scale and report the difference as a gain.
+pub async fn price_in_base(
+    state: &AppState,
+    instrument: &InstrumentId,
+    price: f64,
+    base: Currency,
+) -> Result<(f64, f64, Currency), ApiError> {
+    let quoted = currency_for_instrument(instrument).ok_or_else(|| {
+        ApiError::BadRequest(format!(
+            "cannot tell what currency {} is quoted in, so it cannot be \
+             traded in a {} account. Its exchange ({}) is not one this build \
+             recognises.",
+            instrument.symbol,
+            base.code(),
+            instrument.exchange.as_deref().unwrap_or("none given"),
+        ))
+    })?;
+
+    let rate = fx_rate(state, quoted, base).await?;
+    Ok((price * rate, rate, quoted))
 }

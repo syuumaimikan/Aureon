@@ -379,7 +379,20 @@ export interface BacktestResponse {
 export interface OrderResult {
   status: string;
   mode: TradingMode;
+  /** The live price, in the instrument's own currency. */
   quote_price: number;
+  /** What that price was quoted in. */
+  quote_currency: string;
+  /** What the account is denominated in. */
+  account_currency: string;
+  /**
+   * The rate used. Shown rather than hidden: when these two currencies
+   * differ, the balance moves by an amount the user never saw quoted, and
+   * an unexplained figure on a trade receipt is indistinguishable from a bug.
+   */
+  fx_rate: number;
+  /** `quote_price` converted — what actually moved the balance. */
+  price_in_account_currency: number;
   order: PaperOrder;
   position: PaperPosition | null;
   account: PaperAccount;

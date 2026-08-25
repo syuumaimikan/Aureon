@@ -119,8 +119,19 @@ pub struct PaperEquityPoint {
 /// growing without bound in a long-lived process.
 pub const EQUITY_HISTORY_LIMIT: usize = 500;
 
-/// Default starting balance for a fresh demo account.
-pub const DEFAULT_INITIAL_CASH: f64 = 100_000.0;
+/// Default starting balance for a fresh demo account: one million yen.
+///
+/// A round, recognisable figure to a Japanese user, and large enough that a
+/// single lot of a ¥3,000 share is a sensible fraction of the book rather
+/// than the whole of it.
+pub const DEFAULT_INITIAL_CASH: f64 = 1_000_000.0;
+
+/// What a demo account is denominated in.
+///
+/// Every figure inside an account is in this currency, including the marks on
+/// positions listed abroad -- conversion happens before anything reaches the
+/// engine. See `aureon_core::currency` for why that boundary exists.
+pub const DEFAULT_BASE_CURRENCY: &str = "JPY";
 
 /// A simulated brokerage account.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -153,7 +164,7 @@ impl PaperAccount {
         let now = Utc::now();
         Self {
             mode: TradingMode::Demo,
-            base_currency: "USD".to_string(),
+            base_currency: DEFAULT_BASE_CURRENCY.to_string(),
             initial_cash,
             cash: initial_cash,
             realized_pnl: 0.0,

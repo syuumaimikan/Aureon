@@ -11,8 +11,8 @@ pub mod account;
 pub mod engine;
 
 pub use account::{
-    OrderSource, PaperAccount, PaperEquityPoint, PaperOrder, PaperPosition, DEFAULT_INITIAL_CASH,
-    EQUITY_HISTORY_LIMIT,
+    OrderSource, PaperAccount, PaperEquityPoint, PaperOrder, PaperPosition, DEFAULT_BASE_CURRENCY,
+    DEFAULT_INITIAL_CASH, EQUITY_HISTORY_LIMIT,
 };
 pub use engine::{OrderReceipt, OrderRequest, PaperTradingEngine, TradingError};
 

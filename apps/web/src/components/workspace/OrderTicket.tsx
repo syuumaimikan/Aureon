@@ -100,8 +100,18 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
         mode,
       });
       onAccountChange(result.account);
+      // When the instrument is quoted in another currency, the balance moves
+      // by an amount that never appeared on screen. Saying which rate was
+      // used turns an unexplained figure into an explained one -- without it
+      // a correct conversion is indistinguishable from a bug.
+      const converted = result.quote_currency !== result.account_currency;
       setMessage(
-        `${labels.filled} ${result.order.quantity.toFixed(4)} @ ${result.order.price.toFixed(2)}`,
+        `${labels.filled} ${result.order.quantity.toFixed(4)} @ ` +
+          `${result.order.price.toFixed(2)} ${result.account_currency}` +
+          (converted
+            ? ` (${result.quote_price.toFixed(2)} ${result.quote_currency}` +
+              ` × ${result.fx_rate.toFixed(4)})`
+            : ""),
       );
     } catch (caught) {
       setError(

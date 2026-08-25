@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use aureon_core::{AssetClass, Timeframe};
-use aureon_paper_trading::{PaperAccount, PaperTradingEngine};
+use aureon_paper_trading::{PaperAccount, PaperTradingEngine, DEFAULT_INITIAL_CASH};
 use axum::{
     extract::{Query, State},
     http::HeaderMap,
@@ -142,7 +142,10 @@ pub async fn reset_state(
     ensure_paper_trading_enabled(&state)?;
     require_api_key(&headers, &state)?;
 
-    let initial_cash = payload.initial_cash.unwrap_or(100_000.0);
+    // The constant, not a second copy of the number: a reset that produced
+    // a different starting balance from a fresh account would make every
+    // return figure incomparable between the two.
+    let initial_cash = payload.initial_cash.unwrap_or(DEFAULT_INITIAL_CASH);
     if initial_cash <= 0.0 {
         return Err(ApiError::BadRequest(
             "initial_cash must be greater than zero".to_string(),
