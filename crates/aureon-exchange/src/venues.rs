@@ -93,7 +93,18 @@ fn classify(exchange: &str, status: reqwest::StatusCode, body: &str) -> Exchange
             exchange: exchange.to_string(),
         };
     }
-    if status.as_u16() == 401 || status.as_u16() == 403 || lowered.contains("signature") {
+    // The status is not enough on its own. Binance answers a bad key with
+    // HTTP 400 and `-2008 Invalid Api-Key ID` in the body, and classifying
+    // that as an upstream fault reports a 500 "internal error" to someone
+    // whose only problem is a typo -- a message that suggests retrying when
+    // the fix is to paste the key again.
+    let key_problem = lowered.contains("api-key")
+        || lowered.contains("api key")
+        || lowered.contains("apikey")
+        || lowered.contains("signature")
+        || lowered.contains("invalid key");
+
+    if status.as_u16() == 401 || status.as_u16() == 403 || key_problem {
         return ExchangeError::Unauthorized {
             exchange: exchange.to_string(),
             detail: body.chars().take(200).collect(),
@@ -700,6 +711,22 @@ mod tests {
             "invalid signature",
         );
         assert!(matches!(unauthorized, ExchangeError::Unauthorized { .. }));
+    }
+
+    #[test]
+    fn binances_real_bad_key_reply_is_a_credentials_problem_not_a_server_fault() {
+        // The exact body observed from Binance for a wrong key. It arrives
+        // with HTTP 400, so the status alone would file it as an upstream
+        // fault and report "internal error" to someone with a typo.
+        let error = classify(
+            "Binance",
+            reqwest::StatusCode::BAD_REQUEST,
+            r#"{"code":-2008,"msg":"Invalid Api-Key ID."}"#,
+        );
+        assert!(
+            matches!(error, ExchangeError::Unauthorized { .. }),
+            "got {error:?}"
+        );
     }
 
     #[test]

@@ -556,5 +556,96 @@
     "kind_nft_sell": "NFT sell",
     "kind_gift": "Gift",
     "kind_lost": "Lost"
+  },
+  "scenes": {
+    "demo": "Demo Trading",
+    "live": "Live Trading",
+    "news": "News",
+    "community": "Community",
+    "mypage": "My Page"
+  },
+  "accountMenu": {
+    "myPage": "My Page",
+    "settings": "Settings",
+    "signOut": "Sign out",
+    "signIn": "Sign in",
+    "signedInAs": "Signed in as",
+    "menu": "Account menu"
+  },
+  "sidebar": {
+    "resize": "Drag to resize the sidebar. Arrow keys also work.",
+    "reset": "Reset width"
+  },
+  "sidebarNav": {
+    "ai": "AI Forecast",
+    "trade": "Trade",
+    "bots": "Bots",
+    "backtest": "Validation",
+    "news": "News"
+  },
+  "exchanges": {
+    "title": "Exchange connections",
+    "intro": "Connect an exchange to pull its trade history in automatically. Synced trades and imported CSV rows are matched on content, so importing and syncing the same trade gives you one row, not two.",
+    "readOnlyWarning": "Use a read-only API key. A key with withdrawal permission is refused — nothing here moves funds, so such a key would be a risk with no benefit.",
+    "signInRequired": "Sign in to connect an exchange.",
+    "exchange": "Exchange",
+    "label": "Name",
+    "labelHint": "Your own name for this connection, so two accounts at one exchange stay apart.",
+    "apiKey": "API key",
+    "apiSecret": "API secret",
+    "passphrase": "Passphrase",
+    "connect": "Connect",
+    "connecting": "Checking the key…",
+    "connected": "Connected",
+    "none": "No exchanges connected yet.",
+    "sync": "Sync",
+    "syncing": "Syncing…",
+    "disconnect": "Disconnect",
+    "confirmDisconnect": "Disconnect this exchange? Your synced transactions are kept.",
+    "lastSynced": "Last synced",
+    "never": "never",
+    "permissions": "Permissions",
+    "getKey": "Where to create a read-only key →",
+    "syncedSummary": "{fetched} entries read, {added} new.",
+    "skippedTitle": "Entries that could not be read, listed rather than dropped:",
+    "transactionsKept": "Disconnecting keeps your transactions. A removed key does not make last year's trades untrue."
+  },
+  "myPage": {
+    "book": "Which book",
+    "liveAssets": "Real holdings",
+    "liveAssetsUnavailable": "No real holdings are recorded yet. Connect an exchange or a broker, or enter what you hold by hand. Nothing is shown here until one of those tells it what you own — a zeroed balance would claim you hold nothing, which is not the same as not knowing.",
+    "sections": {
+      "assets": "Assets",
+      "crypto": "Crypto & tax",
+      "connections": "Connections",
+      "lists": "Lists",
+      "alerts": "Notifications",
+      "appearance": "Appearance",
+      "plugins": "Plugins"
+    }
+  },
+  "holdings": {
+    "title": "Holdings",
+    "empty": "No open positions.",
+    "symbol": "Symbol",
+    "quantity": "Quantity",
+    "averagePrice": "Average cost",
+    "markPrice": "Price",
+    "marketValue": "Value",
+    "pnl": "Unrealised P&L",
+    "openedAt": "Opened",
+    "totals": "Totals",
+    "cash": "Cash",
+    "invested": "Invested",
+    "equity": "Equity",
+    "realized": "Realised P&L",
+    "unrealized": "Unrealised P&L",
+    "totalReturn": "Total return",
+    "dividends": "Dividends and distributions",
+    "dividendsUnavailable": "Dividends are not tracked yet. Rather than show zeros, which would read as \"these holdings paid nothing\", this says plainly that the data is not being collected."
+  },
+  "community": {
+    "title": "Community",
+    "notBuilt": "The community screen is not built yet. It is in the top bar because it is planned, not because it is hidden behind something — there is nothing here to find."
   }
 }

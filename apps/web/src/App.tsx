@@ -3,25 +3,18 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { TradingChart } from "./components/chart/TradingChart";
 import { Logo } from "./components/Logo";
 import { AuthPanel } from "./components/account/AuthPanel";
+import { AccountMenu } from "./components/workspace/AccountMenu";
+import { SceneNav, type Scene } from "./components/workspace/SceneNav";
+import { MyPageScene, type Book } from "./scenes/MyPageScene";
 import { AiInsightPanel } from "./components/workspace/AiInsightPanel";
-import { AlertsPanel } from "./components/workspace/AlertsPanel";
 import { BacktestPanel } from "./components/workspace/BacktestPanel";
 import { BotPanel } from "./components/workspace/BotPanel";
-import { CryptoPortfolioPanel } from "./components/crypto/CryptoPortfolioPanel";
-import { ImportPanel } from "./components/crypto/ImportPanel";
-import { TaxPanel } from "./components/crypto/TaxPanel";
-import { TransactionsPanel } from "./components/crypto/TransactionsPanel";
-import { AppearancePanel } from "./components/workspace/AppearancePanel";
 import { BotBuilder } from "./components/workspace/BotBuilder";
 import type { Strategy as StrategyDocument } from "./services/strategy";
 import { NewsWirePanel } from "./components/workspace/NewsWirePanel";
-import { PluginPanel } from "./components/workspace/PluginPanel";
-import { GoalPanel } from "./components/workspace/GoalPanel";
 import { ModelPicker } from "./components/workspace/ModelPicker";
 import { NewsPanel } from "./components/workspace/NewsPanel";
 import { OrderTicket } from "./components/workspace/OrderTicket";
-import { PortfolioPanel } from "./components/workspace/PortfolioPanel";
-import { WatchlistPanel } from "./components/workspace/WatchlistPanel";
 import { ServerSetup } from "./components/workspace/ServerSetup";
 import {
   SymbolSearch,
@@ -29,6 +22,7 @@ import {
 } from "./components/workspace/SymbolSearch";
 import { useAccount } from "./hooks/useAccount";
 import { useAppearance } from "./hooks/useAppearance";
+import { useSidebarWidth } from "./hooks/useSidebarWidth";
 import type { Appearance as AppearanceSettings } from "./services/account";
 import { useLiveQuotes } from "./hooks/useLiveQuotes";
 import { needsServerAddress } from "./services/endpoint";
@@ -60,18 +54,14 @@ import {
 
 const TIMEFRAMES: Timeframe[] = ["m5", "m15", "h1", "h4", "d1", "w1"];
 
-/** Mobile tabs. Desktop shows every panel at once. */
-type MobileTab =
-  | "chart"
-  | "ai"
-  | "trade"
-  | "news"
-  | "portfolio"
-  | "backtest"
-  | "alerts"
-  | "goals"
-  | "bots"
-  | "tax";
+/**
+ * Groups of panels in the sidebar, and the tabs of the mobile bottom nav.
+ *
+ * Deliberately short. Everything that is not something you do *while looking
+ * at a chart* — tax, lists, notifications, appearance — lives on My Page
+ * instead, so this list stays scannable at a glance.
+ */
+type MobileTab = "chart" | "ai" | "trade" | "bots" | "backtest" | "news";
 
 const DEFAULT_INSTRUMENT: SelectedInstrument = {
   symbol: "AAPL",
@@ -141,6 +131,18 @@ export const App: React.FC = () => {
   const [showVolume, setShowVolume] = useState(true);
   const [mobileTab, setMobileTab] = useState<MobileTab>("chart");
 
+  // Which top-level screen is showing. Demo and live are separate scenes
+  // rather than a toggle, so a balance is never ambiguous about whether it is
+  // practice money -- see `SceneNav` for why that matters.
+  const [scene, setScene] = useState<Scene>("demo");
+  // Which book My Page is showing. Remembered across visits to the page.
+  const [book, setBook] = useState<Book>("demo");
+  // Set when My Page is opened from the "Settings" item rather than the
+  // "My Page" one, so the two menu entries land somewhere different.
+  const [myPageSection, setMyPageSection] = useState<"assets" | "appearance">(
+    "assets",
+  );
+
   const [forecast, setForecast] = useState<ForecastResponse | null>(null);
   const [briefing, setBriefing] = useState<NewsBriefing | null>(null);
   const [account, setAccount] = useState<PaperAccount | null>(null);
@@ -170,6 +172,7 @@ export const App: React.FC = () => {
   const [builder, setBuilder] = useState<{ strategy: StrategyDocument | null } | null>(
     null,
   );
+  const sidebar = useSidebarWidth();
   const t = getDictionary(language);
   const locale = localeFor(language);
   // What the server should compose explanations, alerts and news queries in.
@@ -342,6 +345,26 @@ export const App: React.FC = () => {
       ? instrument.displayNameJa
       : instrument.displayName;
 
+  /** Jump the workspace to a symbol, from wherever it was named. */
+  const selectSymbol = useCallback(
+    (symbol: string, assetClass: string, exchange: string | null) => {
+      setInstrument({
+        symbol,
+        assetClass: normalizeAssetClass(assetClass),
+        exchange,
+        displayName: symbol,
+        displayNameJa: null,
+        venue: "us",
+      });
+      // Naming a symbol means wanting to look at it, so this also leaves
+      // whichever screen the name was clicked on.
+      setScene((current) =>
+        current === "demo" || current === "live" ? current : "demo",
+      );
+    },
+    [],
+  );
+
   const showPanel = (tab: MobileTab) => ({
     "data-mobile-tab": tab,
     "data-mobile-active": mobileTab === tab ? "true" : "false",
@@ -416,6 +439,8 @@ export const App: React.FC = () => {
           <span className="workspace__brand-name">{t.brand}</span>
         </div>
 
+        <SceneNav scene={scene} labels={t.scenes} onChange={setScene} />
+
         <SymbolSearch
           current={instrument}
           language={contentLanguage}
@@ -445,9 +470,6 @@ export const App: React.FC = () => {
         </div>
 
         <div className="workspace__topbar-right">
-          <span className={`mode-badge mode-badge--${mode}`}>
-            {mode === "demo" ? t.workspace.demoMode : t.workspace.liveMode}
-          </span>
           {user.account && (
             <>
               <button
@@ -488,405 +510,333 @@ export const App: React.FC = () => {
             ))}
           </select>
 
-          {user.account ? (
-            <button
-              type="button"
-              className="chip"
-              onClick={() => void user.signOut()}
-              title={`${t.auth.signedInAs} ${user.account.email}`}
-            >
-              {t.auth.signOut}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="chip"
-              onClick={() => setSkippedAuth(false)}
-            >
-              {t.auth.signIn}
-            </button>
-          )}
+          <AccountMenu
+            email={user.account?.email ?? null}
+            labels={{ ...t.accountMenu, signedInAs: t.auth.signedInAs }}
+            onMyPage={() => {
+              setMyPageSection("assets");
+              setScene("mypage");
+            }}
+            onSettings={() => {
+              setMyPageSection("appearance");
+              setScene("mypage");
+            }}
+            onSignOut={() => void user.signOut()}
+            onSignIn={() => setSkippedAuth(false)}
+          />
         </div>
       </header>
 
-      <div className="ticker-strip">
-        {WATCHLIST.map((item) => {
-          const quote = quotes[item.symbol.toUpperCase()];
-          const active = item.symbol === instrument.symbol;
-          return (
-            <button
-              key={item.symbol}
-              type="button"
-              className={`ticker ${active ? "ticker--active" : ""}`}
-              onClick={() => setInstrument(item)}
-            >
-              <span className="ticker__symbol">{item.symbol}</span>
-              <span className="ticker__price mono">
-                {quote ? quote.price.toFixed(2) : "—"}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Demo and live show the same chart and the same tools. They are
+          separate scenes so that everything *below* the chart -- the
+          balance, the positions, the order ticket -- can never be
+          mistaken for the other book's. */}
+      {scene === "demo" || scene === "live" ? (
+        <>
+        <div className="ticker-strip">
+          {WATCHLIST.map((item) => {
+            const quote = quotes[item.symbol.toUpperCase()];
+            const active = item.symbol === instrument.symbol;
+            return (
+              <button
+                key={item.symbol}
+                type="button"
+                className={`ticker ${active ? "ticker--active" : ""}`}
+                onClick={() => setInstrument(item)}
+              >
+                <span className="ticker__symbol">{item.symbol}</span>
+                <span className="ticker__price mono">
+                  {quote ? quote.price.toFixed(2) : "—"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
-      <main className="workspace__body">
-        <section className="workspace__chart-column" {...showPanel("chart")}>
-          <div className="chart-toolbar">
-            <div className="chart-toolbar__group">
-              {TIMEFRAMES.map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  className={`chip ${timeframe === option ? "chip--active" : ""}`}
-                  onClick={() => setTimeframe(option)}
+        <main
+          className="workspace__body"
+          style={{ "--side-width": `${sidebar.width}px` } as React.CSSProperties}
+        >
+          <section className="workspace__chart-column" {...showPanel("chart")}>
+            <div className="chart-toolbar">
+              <div className="chart-toolbar__group">
+                {TIMEFRAMES.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    className={`chip ${timeframe === option ? "chip--active" : ""}`}
+                    onClick={() => setTimeframe(option)}
+                  >
+                    {option.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+
+              <ModelPicker
+                models={models}
+                selected={model}
+                symbol={instrument.symbol}
+                timeframe={timeframe}
+                language={contentLanguage}
+                labels={t.modelPicker}
+                onSelect={setModel}
+              />
+
+              <label className="field field--inline">
+                <span>{t.workspace.horizon}</span>
+                <select
+                  value={horizonSteps}
+                  onChange={(event) =>
+                    setHorizonSteps(Number(event.target.value))
+                  }
                 >
-                  {option.toUpperCase()}
+                  {[6, 12, 24, 48, 96].map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="chart-toolbar__group">
+                <button
+                  type="button"
+                  className={`chip ${showForecast ? "chip--active" : ""}`}
+                  onClick={() => setShowForecast((value) => !value)}
+                >
+                  {t.workspace.aiForecast}
                 </button>
-              ))}
+                <button
+                  type="button"
+                  className={`chip ${showVolume ? "chip--active" : ""}`}
+                  onClick={() => setShowVolume((value) => !value)}
+                >
+                  {t.workspace.volume}
+                </button>
+              </div>
             </div>
 
-            <ModelPicker
-              models={models}
-              selected={model}
-              symbol={instrument.symbol}
-              timeframe={timeframe}
-              language={contentLanguage}
-              labels={t.modelPicker}
-              onSelect={setModel}
+            <div className="chart-title">
+              <strong>{instrument.symbol}</strong>
+              <span className="muted">{instrumentLabel}</span>
+              {forecast && (
+                <span className="muted small">
+                  {t.workspace.source}: {forecast.source} ·{" "}
+                  {forecast.candles.length} {t.workspace.bars}
+                </span>
+              )}
+            </div>
+
+            {chartError && (
+              <p className="feedback feedback--error">{chartError}</p>
+            )}
+            {loadingChart && !forecast && (
+              <p className="muted">{t.workspace.loadingChart}</p>
+            )}
+
+            <TradingChart
+              candles={forecast?.candles ?? []}
+              forecast={forecast?.forecast ?? null}
+              showForecast={showForecast}
+              showVolume={showVolume}
+              locale={locale}
+              height={480}
             />
 
-            <label className="field field--inline">
-              <span>{t.workspace.horizon}</span>
-              <select
-                value={horizonSteps}
-                onChange={(event) =>
-                  setHorizonSteps(Number(event.target.value))
-                }
-              >
-                {[6, 12, 24, 48, 96].map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <div className="chart-toolbar__group">
-              <button
-                type="button"
-                className={`chip ${showForecast ? "chip--active" : ""}`}
-                onClick={() => setShowForecast((value) => !value)}
-              >
-                {t.workspace.aiForecast}
-              </button>
-              <button
-                type="button"
-                className={`chip ${showVolume ? "chip--active" : ""}`}
-                onClick={() => setShowVolume((value) => !value)}
-              >
-                {t.workspace.volume}
-              </button>
-            </div>
-          </div>
-
-          <div className="chart-title">
-            <strong>{instrument.symbol}</strong>
-            <span className="muted">{instrumentLabel}</span>
-            {forecast && (
-              <span className="muted small">
-                {t.workspace.source}: {forecast.source} ·{" "}
-                {forecast.candles.length} {t.workspace.bars}
-              </span>
+            {showForecast && forecast && (
+              <div className="chart-legend">
+                <span className="chart-legend__item chart-legend__item--real">
+                  {t.workspace.legendReal}
+                </span>
+                <span className="chart-legend__item chart-legend__item--median">
+                  {t.workspace.legendMedian}
+                </span>
+                <span className="chart-legend__item chart-legend__item--band-inner">
+                  {t.workspace.legendBandInner}
+                </span>
+                <span className="chart-legend__item chart-legend__item--band">
+                  {t.workspace.legendBand}
+                </span>
+                <span className="chart-legend__item chart-legend__item--scenarios">
+                  {t.workspace.legendScenarios}
+                </span>
+              </div>
             )}
-          </div>
+          </section>
 
-          {chartError && (
-            <p className="feedback feedback--error">{chartError}</p>
-          )}
-          {loadingChart && !forecast && (
-            <p className="muted">{t.workspace.loadingChart}</p>
-          )}
-
-          <TradingChart
-            candles={forecast?.candles ?? []}
-            forecast={forecast?.forecast ?? null}
-            showForecast={showForecast}
-            showVolume={showVolume}
-            locale={locale}
-            height={480}
+          {/* The handle sits between the columns and drives the grid's second
+              track. It is a separator rather than a button, and takes arrow
+              keys, so resizing is not mouse-only. */}
+          <div
+            className={`sidebar-resizer ${sidebar.dragging ? "is-dragging" : ""}`}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t.sidebar.resize}
+            aria-valuenow={sidebar.width}
+            tabIndex={0}
+            onPointerDown={sidebar.onPointerDown}
+            onKeyDown={sidebar.onKeyDown}
+            onDoubleClick={sidebar.reset}
+            title={t.sidebar.resize}
           />
 
-          {showForecast && forecast && (
-            <div className="chart-legend">
-              <span className="chart-legend__item chart-legend__item--real">
-                {t.workspace.legendReal}
-              </span>
-              <span className="chart-legend__item chart-legend__item--median">
-                {t.workspace.legendMedian}
-              </span>
-              <span className="chart-legend__item chart-legend__item--band-inner">
-                {t.workspace.legendBandInner}
-              </span>
-              <span className="chart-legend__item chart-legend__item--band">
-                {t.workspace.legendBand}
-              </span>
-              <span className="chart-legend__item chart-legend__item--scenarios">
-                {t.workspace.legendScenarios}
-              </span>
-            </div>
-          )}
-        </section>
+          <aside className="workspace__side-column">
+            {/* Which group of panels to show. The same grouping drives the
+                mobile bottom nav, so the two cannot disagree about what a
+                tab contains. */}
+            <nav className="panel-tabs">
+              {(
+                [
+                  ["ai", t.sidebarNav.ai],
+                  ["trade", t.sidebarNav.trade],
+                  ["bots", t.sidebarNav.bots],
+                  ["backtest", t.sidebarNav.backtest],
+                  ["news", t.sidebarNav.news],
+                ] as Array<[MobileTab, string]>
+              ).map(([tab, label]) => (
+                <button
+                  key={tab}
+                  type="button"
+                  className={`panel-tabs__item ${sidebarTab === tab ? "is-active" : ""}`}
+                  onClick={() => setMobileTab(tab)}
+                  aria-pressed={sidebarTab === tab}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
 
-        <aside className="workspace__side-column">
-          {/* Which group of panels to show. The same grouping drives the
-              mobile bottom nav, so the two cannot disagree about what a
-              tab contains. */}
-          <nav className="panel-tabs">
-            {(
-              [
-                ["ai", t.mobileNav.ai],
-                ["trade", t.mobileNav.trade],
-                ["portfolio", t.mobileNav.portfolio],
-                ["alerts", t.alerts.title],
-                ["goals", t.goals.title],
-                ["bots", t.bots.title],
-                ["tax", t.cryptoTax.title],
-                ["backtest", t.mobileNav.backtest],
-                ["news", t.mobileNav.news],
-              ] as Array<[MobileTab, string]>
-            ).map(([tab, label]) => (
-              <button
-                key={tab}
-                type="button"
-                className={`panel-tabs__item ${sidebarTab === tab ? "is-active" : ""}`}
-                onClick={() => setMobileTab(tab)}
-                aria-pressed={sidebarTab === tab}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
-
-          <div {...sidePanel("ai", "ai")}>
-            <AiInsightPanel
-              forecast={forecast}
-              language={contentLanguage}
-              labels={t.aiInsight}
-            />
-          </div>
-
-          <div {...sidePanel("trade", "trade")}>
-            <OrderTicket
-              instrument={instrument}
-              lastPrice={referencePrice}
-              account={account}
-              modeInfo={modeInfo}
-              mode={mode}
-              labels={t.orderTicket}
-              onAccountChange={setAccount}
-            />
-          </div>
-
-          <div {...sidePanel("portfolio", "portfolio")}>
-            <PortfolioPanel
-              account={account}
-              labels={t.portfolio}
-              onSelectSymbol={(symbol, assetClass, exchange) =>
-                setInstrument({
-                  symbol,
-                  assetClass: normalizeAssetClass(assetClass),
-                  exchange,
-                  displayName: symbol,
-                  displayNameJa: null,
-                  venue: "us",
-                })
-              }
-            />
-          </div>
-
-          <div {...sidePanel("alerts", "alerts")}>
-            <AlertsPanel
-              signedIn={user.account !== null}
-              language={contentLanguage}
-              labels={t.alerts}
-              pushLabels={t.push}
-              locale={locale}
-              onSelectSymbol={(symbol, assetClass, exchange) =>
-                setInstrument({
-                  symbol,
-                  assetClass: normalizeAssetClass(assetClass),
-                  exchange,
-                  displayName: symbol,
-                  displayNameJa: null,
-                  venue: "us",
-                })
-              }
-            />
-          </div>
-
-          <div {...sidePanel("watchlist", "alerts")}>
-            <WatchlistPanel
-              account={user.account}
-              signedIn={user.account !== null}
-              labels={t.watchlist}
-              onSelectSymbol={(symbol, assetClass, exchange) =>
-                setInstrument({
-                  symbol,
-                  assetClass: normalizeAssetClass(assetClass),
-                  exchange,
-                  displayName: symbol,
-                  displayNameJa: null,
-                  venue: "us",
-                })
-              }
-              onRemoveFavorite={(entry) =>
-                void user.toggleFavorite(entry)
-              }
-              onRemoveFromWatchlist={(entry) =>
-                void user.toggleWatchlist(entry)
-              }
-              onSettingsChanged={() => void user.refresh()}
-            />
-          </div>
-
-          <div {...sidePanel("appearance", "alerts")}>
-            <AppearancePanel
-              account={user.account}
-              language={language}
-              onLanguageChange={setLanguage}
-              onSaved={() => void user.refresh()}
-              onDraftChange={setAppearanceDraft}
-              labels={t.appearance}
-              panelLabels={t.panelNames}
-            />
-          </div>
-
-          <div {...sidePanel("goals", "goals")}>
-            <GoalPanel language={contentLanguage} labels={t.goals} locale={locale} />
-          </div>
-
-          <div {...sidePanel("bots", "bots")}>
-            {builder && (
-              <BotBuilder
-                signedIn={user.account !== null}
-                initialSymbol={{
-                  symbol: instrument.symbol,
-                  asset_class: instrument.assetClass,
-                  exchange: instrument.exchange ?? null,
-                }}
-                editing={builder.strategy}
-                labels={t.builder}
-                conditionLabels={t.conditions}
-                onSaved={() => setPluginRevision((value) => value + 1)}
-                onClose={() => setBuilder(null)}
+            <div {...sidePanel("ai", "ai")}>
+              <AiInsightPanel
+                forecast={forecast}
+                language={contentLanguage}
+                labels={t.aiInsight}
               />
-            )}
-            <BotPanel
-              labels={t.bots}
-              signedIn={user.account !== null}
-              reloadKey={pluginRevision}
-              onEdit={(strategy) => setBuilder({ strategy })}
-            />
-          </div>
+            </div>
 
-          <div {...sidePanel("plugins", "bots")}>
-            <PluginPanel
-              signedIn={user.account !== null}
-              labels={t.plugins}
-              onChanged={() => setPluginRevision((value) => value + 1)}
-            />
-          </div>
+            <div {...sidePanel("trade", "trade")}>
+              <OrderTicket
+                instrument={instrument}
+                lastPrice={referencePrice}
+                account={account}
+                modeInfo={modeInfo}
+                mode={mode}
+                labels={t.orderTicket}
+                onAccountChange={setAccount}
+              />
+            </div>
 
-          <div {...sidePanel("tax", "tax")}>
-            <TaxPanel
-              signedIn={user.account !== null}
-              language={language}
-              locale={locale}
-              reloadKey={cryptoRevision}
-              labels={t.cryptoTax}
-            />
-          </div>
+            <div {...sidePanel("bots", "bots")}>
+              {builder && (
+                <BotBuilder
+                  signedIn={user.account !== null}
+                  initialSymbol={{
+                    symbol: instrument.symbol,
+                    asset_class: instrument.assetClass,
+                    exchange: instrument.exchange ?? null,
+                  }}
+                  editing={builder.strategy}
+                  labels={t.builder}
+                  conditionLabels={t.conditions}
+                  onSaved={() => setPluginRevision((value) => value + 1)}
+                  onClose={() => setBuilder(null)}
+                />
+              )}
+              <BotPanel
+                labels={t.bots}
+                signedIn={user.account !== null}
+                reloadKey={pluginRevision}
+                onEdit={(strategy) => setBuilder({ strategy })}
+              />
+            </div>
 
-          <div {...sidePanel("cryptoHoldings", "tax")}>
-            <CryptoPortfolioPanel
-              signedIn={user.account !== null}
-              locale={locale}
-              reloadKey={cryptoRevision}
-              labels={t.cryptoPortfolio}
-            />
-          </div>
+            <div {...sidePanel("backtest", "backtest")}>
+              <BacktestPanel
+                instrument={instrument}
+                timeframe={timeframe}
+                model={model}
+                labels={t.backtest}
+              />
+            </div>
 
-          <div {...sidePanel("cryptoImport", "tax")}>
-            <ImportPanel
-              signedIn={user.account !== null}
-              labels={t.cryptoImport}
-              onImported={() => setCryptoRevision((value) => value + 1)}
-            />
-          </div>
+            <div {...sidePanel("wire", "news")}>
+              <NewsWirePanel
+                signedIn={user.account !== null}
+                locale={locale}
+                labels={t.wire}
+                reloadKey={user.account?.favorites.length ?? 0}
+              />
+            </div>
 
-          <div {...sidePanel("cryptoTransactions", "tax")}>
-            <TransactionsPanel
-              signedIn={user.account !== null}
-              reloadKey={cryptoRevision}
-              labels={t.cryptoTransactions}
-              onChanged={() => setCryptoRevision((value) => value + 1)}
-            />
-          </div>
+            <div {...sidePanel("news", "news")}>
+              <NewsPanel
+                briefing={briefing}
+                loading={loadingNews}
+                labels={t.news}
+                locale={locale}
+              />
+            </div>
+          </aside>
+        </main>
 
-          <div {...sidePanel("backtest", "backtest")}>
-            <BacktestPanel
-              instrument={instrument}
-              timeframe={timeframe}
-              model={model}
-              labels={t.backtest}
-            />
+        <nav className="mobile-nav">
+          {(
+            [
+              ["chart", t.mobileNav.chart],
+              ["ai", t.sidebarNav.ai],
+              ["trade", t.sidebarNav.trade],
+              ["bots", t.sidebarNav.bots],
+              ["backtest", t.sidebarNav.backtest],
+              ["news", t.sidebarNav.news],
+            ] as Array<[MobileTab, string]>
+          ).map(([tab, label]) => (
+            <button
+              key={tab}
+              type="button"
+              className={`mobile-nav__item ${mobileTab === tab ? "is-active" : ""}`}
+              onClick={() => setMobileTab(tab)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+        </>
+      ) : scene === "mypage" ? (
+        <MyPageScene
+          t={t}
+          locale={locale}
+          language={language}
+          contentLanguage={contentLanguage}
+          signedIn={user.account !== null}
+          account={user.account}
+          paperAccount={account}
+          cryptoRevision={cryptoRevision}
+          book={book}
+          initialSection={myPageSection}
+          onBookChange={setBook}
+          onCryptoChanged={() => setCryptoRevision((value) => value + 1)}
+          onAppearanceDraft={setAppearanceDraft}
+          onLanguageChange={setLanguage}
+          onAccountRefresh={() => void user.refresh()}
+          onSelectSymbol={selectSymbol}
+        />
+      ) : scene === "news" ? (
+        <section className="scene-page">
+          <NewsWirePanel
+            signedIn={user.account !== null}
+            locale={locale}
+            labels={t.wire}
+            reloadKey={user.account?.favorites.length ?? 0}
+          />
+        </section>
+      ) : (
+        <section className="scene-page">
+          <div className="panel">
+            <h2 className="panel__title">{t.community.title}</h2>
+            <p className="muted">{t.community.notBuilt}</p>
           </div>
-
-          <div {...sidePanel("wire", "news")}>
-            <NewsWirePanel
-              signedIn={user.account !== null}
-              locale={locale}
-              labels={t.wire}
-              reloadKey={user.account?.favorites.length ?? 0}
-            />
-          </div>
-
-          <div {...sidePanel("news", "news")}>
-            <NewsPanel
-              briefing={briefing}
-              loading={loadingNews}
-              labels={t.news}
-              locale={locale}
-            />
-          </div>
-        </aside>
-      </main>
-
-      <nav className="mobile-nav">
-        {(
-          [
-            ["chart", t.mobileNav.chart],
-            ["ai", t.mobileNav.ai],
-            ["trade", t.mobileNav.trade],
-            ["portfolio", t.mobileNav.portfolio],
-            ["alerts", t.alerts.title],
-            ["goals", t.goals.title],
-            ["bots", t.bots.title],
-            ["tax", t.cryptoTax.title],
-            ["backtest", t.mobileNav.backtest],
-            ["news", t.mobileNav.news],
-          ] as Array<[MobileTab, string]>
-        ).map(([tab, label]) => (
-          <button
-            key={tab}
-            type="button"
-            className={`mobile-nav__item ${mobileTab === tab ? "is-active" : ""}`}
-            onClick={() => setMobileTab(tab)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
+        </section>
+      )}
     </div>
   );
 };

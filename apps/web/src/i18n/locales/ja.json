@@ -556,5 +556,96 @@
     "kind_nft_sell": "NFT売却",
     "kind_gift": "贈与",
     "kind_lost": "喪失"
+  },
+  "scenes": {
+    "demo": "デモトレード",
+    "live": "実際の取引",
+    "news": "ニュース",
+    "community": "コミュニティ",
+    "mypage": "マイページ"
+  },
+  "accountMenu": {
+    "myPage": "マイページ",
+    "settings": "設定",
+    "signOut": "ログアウト",
+    "signIn": "ログイン",
+    "signedInAs": "ログイン中",
+    "menu": "アカウントメニュー"
+  },
+  "sidebar": {
+    "resize": "ドラッグでサイドバーの幅を変更します。矢印キーでも操作できます。",
+    "reset": "幅をリセット"
+  },
+  "sidebarNav": {
+    "ai": "AI予測",
+    "trade": "取引",
+    "bots": "ボット",
+    "backtest": "検証",
+    "news": "ニュース"
+  },
+  "exchanges": {
+    "title": "取引所連携",
+    "intro": "取引所を連携すると取引履歴を自動で取得します。同期した取引とCSVで取り込んだ行は内容で照合されるため、同じ取引を両方から取り込んでも1行になります。",
+    "readOnlyWarning": "参照専用（read-only）のAPIキーを使用してください。出金権限のあるキーは拒否します。ここでは資金を動かさないため、そのようなキーは利点なくリスクだけが増えます。",
+    "signInRequired": "取引所を連携するにはログインしてください。",
+    "exchange": "取引所",
+    "label": "名前",
+    "labelHint": "この連携の呼び名です。同じ取引所の複数アカウントを区別できます。",
+    "apiKey": "APIキー",
+    "apiSecret": "APIシークレット",
+    "passphrase": "パスフレーズ",
+    "connect": "連携する",
+    "connecting": "キーを確認しています…",
+    "connected": "連携済み",
+    "none": "連携済みの取引所はまだありません。",
+    "sync": "同期",
+    "syncing": "同期中…",
+    "disconnect": "連携解除",
+    "confirmDisconnect": "この取引所の連携を解除しますか？同期済みの取引はそのまま残ります。",
+    "lastSynced": "最終同期",
+    "never": "未実施",
+    "permissions": "権限",
+    "getKey": "参照専用キーの作成場所 →",
+    "syncedSummary": "{fetched}件を読み込み、うち{added}件が新規です。",
+    "skippedTitle": "読み取れなかった項目（破棄せず一覧表示しています）:",
+    "transactionsKept": "連携を解除しても取引履歴は残ります。キーを消しても昨年の取引が無かったことにはならないためです。"
+  },
+  "myPage": {
+    "book": "対象",
+    "liveAssets": "実際の保有資産",
+    "liveAssetsUnavailable": "実際の保有資産はまだ登録されていません。取引所や証券会社と連携するか、保有銘柄を手入力してください。いずれかで内容が分かるまで、ここには何も表示しません。残高0と表示すると「何も保有していない」という意味になり、「分からない」とは別のことだからです。",
+    "sections": {
+      "assets": "資産",
+      "crypto": "暗号資産・税務",
+      "connections": "連携",
+      "lists": "リスト",
+      "alerts": "通知",
+      "appearance": "外観",
+      "plugins": "プラグイン"
+    }
+  },
+  "holdings": {
+    "title": "保有銘柄",
+    "empty": "保有中のポジションはありません。",
+    "symbol": "銘柄",
+    "quantity": "数量",
+    "averagePrice": "平均取得単価",
+    "markPrice": "現在値",
+    "marketValue": "評価額",
+    "pnl": "評価損益",
+    "openedAt": "取得日",
+    "totals": "合計",
+    "cash": "現金",
+    "invested": "投資額",
+    "equity": "純資産",
+    "realized": "実現損益",
+    "unrealized": "評価損益",
+    "totalReturn": "トータルリターン",
+    "dividends": "配当・分配金",
+    "dividendsUnavailable": "配当はまだ記録していません。0と表示すると「この銘柄は配当を出さなかった」という意味になってしまうため、データを取得していないことをそのまま記載しています。"
+  },
+  "community": {
+    "title": "コミュニティ",
+    "notBuilt": "コミュニティ画面はまだ作成していません。予定があるため上部に表示していますが、現時点で表示できる内容はありません。"
   }
 }
