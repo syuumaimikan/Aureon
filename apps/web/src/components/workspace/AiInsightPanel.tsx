@@ -1,10 +1,13 @@
 import React from "react";
 
+import type { ContentLanguage } from "../../i18n";
+
 import type { ForecastResponse } from "../../services/trading";
 
 interface AiInsightPanelProps {
   forecast: ForecastResponse | null;
-  language: "en" | "ja";
+  /** Content language for the server, not the UI language. */
+  language: ContentLanguage;
   labels: {
     title: string;
     outlook: string;

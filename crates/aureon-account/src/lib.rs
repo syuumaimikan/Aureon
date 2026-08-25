@@ -32,6 +32,7 @@
 //! ```
 
 pub mod alerts;
+pub mod appearance;
 pub mod credentials;
 pub mod error;
 pub mod model;
@@ -39,6 +40,9 @@ pub mod service;
 pub mod session;
 
 pub use alerts::{Alert, AlertDetector, AlertKind, MarketSnapshot, Severity};
+pub use appearance::{
+    Appearance, Density, PriceColors, Theme, KNOWN_PANELS, MAX_FONT_SIZE, MIN_FONT_SIZE,
+};
 pub use credentials::{
     hash_password, validate_password_strength, verify_password, PasswordHashString, SessionToken,
     MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH,

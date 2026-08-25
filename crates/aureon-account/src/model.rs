@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
+    appearance::Appearance,
     credentials::PasswordHashString,
     error::{AccountError, Result},
 };
@@ -158,7 +159,7 @@ impl AlertSettings {
 /// Per-account preferences.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AccountSettings {
-    /// UI language: `en` or `ja`.
+    /// UI language. One of [`SUPPORTED_LANGUAGES`].
     #[serde(default = "default_language")]
     pub language: String,
     /// How many instruments the AI may watch for this account.
@@ -172,7 +173,19 @@ pub struct AccountSettings {
     /// Base currency for display.
     #[serde(default = "default_currency")]
     pub base_currency: String,
+    /// How the workspace is drawn. Presentation only — nothing here can
+    /// change what a bot does or what the risk engine allows.
+    #[serde(default)]
+    pub appearance: Appearance,
 }
+
+/// Languages the interface is translated into.
+///
+/// The list lives here rather than in the frontend because the server
+/// validates what it is asked to store: an account should not be able to hold
+/// a language no build can render, which would leave the user looking at a
+/// blank interface with no way to change it back.
+pub const SUPPORTED_LANGUAGES: [&str; 8] = ["en", "ja", "zh", "ko", "es", "fr", "de", "pt"];
 
 fn default_language() -> String {
     "en".to_string()
@@ -198,16 +211,18 @@ impl Default for AccountSettings {
             ai_timeframe: default_timeframe(),
             alerts: AlertSettings::default(),
             base_currency: default_currency(),
+            appearance: Appearance::default(),
         }
     }
 }
 
 impl AccountSettings {
     pub fn validate(&self) -> Result<()> {
-        if !matches!(self.language.as_str(), "en" | "ja") {
+        if !SUPPORTED_LANGUAGES.contains(&self.language.as_str()) {
             return Err(AccountError::Invalid(format!(
-                "unsupported language '{}'",
-                self.language
+                "unsupported language '{}'; this build speaks {}",
+                self.language,
+                SUPPORTED_LANGUAGES.join(", ")
             )));
         }
         if self.ai_watchlist_limit == 0 || self.ai_watchlist_limit > MAX_AI_WATCHLIST_LIMIT {
@@ -221,7 +236,8 @@ impl AccountSettings {
                 self.ai_timeframe
             )));
         }
-        self.alerts.validate()
+        self.alerts.validate()?;
+        self.appearance.validate()
     }
 }
 
@@ -620,5 +636,48 @@ mod tests {
         assert_eq!(settings.language, "ja");
         assert_eq!(settings.ai_watchlist_limit, DEFAULT_AI_WATCHLIST_LIMIT);
         assert!(settings.validate().is_ok());
+    }
+    #[test]
+    fn every_supported_language_is_accepted() {
+        for language in SUPPORTED_LANGUAGES {
+            let settings = AccountSettings {
+                language: language.to_string(),
+                ..AccountSettings::default()
+            };
+            assert!(
+                settings.validate().is_ok(),
+                "'{language}' is listed as supported but rejected by validation"
+            );
+        }
+    }
+
+    #[test]
+    fn a_language_no_build_can_render_is_refused() {
+        // Storing one would leave the user looking at a blank interface with
+        // no way to change it back.
+        let settings = AccountSettings {
+            language: "tlh".to_string(),
+            ..AccountSettings::default()
+        };
+        let error = settings
+            .validate()
+            .expect_err("this should not be accepted");
+        // The message names what is available, because the alternative is a
+        // dead end.
+        assert!(error.to_string().contains("en"), "{error}");
+    }
+
+    #[test]
+    fn an_invalid_appearance_fails_the_whole_settings_validation() {
+        // Otherwise a bad accent colour would be stored and only fail later,
+        // in the browser, with no message.
+        let settings = AccountSettings {
+            appearance: Appearance {
+                accent: "not a colour".to_string(),
+                ..Appearance::default()
+            },
+            ..AccountSettings::default()
+        };
+        assert!(settings.validate().is_err());
     }
 }

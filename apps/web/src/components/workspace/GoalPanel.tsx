@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 
+import type { ContentLanguage } from "../../i18n";
+
 import {
   GoalResponse,
   ProjectionResponse,
@@ -8,7 +10,8 @@ import {
 } from "../../services/account";
 
 interface GoalPanelProps {
-  language: "en" | "ja";
+  /** Content language for the server, not the UI language. */
+  language: ContentLanguage;
   labels: {
     title: string;
     projectionTitle: string;

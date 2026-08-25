@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 
+import type { ContentLanguage } from "../../i18n";
+
 import {
   normalizeAssetClass,
   searchSymbols,
@@ -18,7 +20,8 @@ export interface SelectedInstrument {
 
 interface SymbolSearchProps {
   current: SelectedInstrument;
-  language: "en" | "ja";
+  /** Content language for the server, not the UI language. */
+  language: ContentLanguage;
   labels: {
     placeholder: string;
     noResults: string;

@@ -1446,3 +1446,63 @@ a.wire-item__headline:hover {
 .dot--negative {
   background: var(--down);
 }
+
+/* --------------------------------------------------------- appearance */
+
+.panel-order {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.panel-order__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+
+.panel-order__row > span:first-child {
+  flex: 1;
+}
+
+/* A hidden panel stays in the list, dimmed: it is still there to bring back,
+   and removing the row would make that harder to discover than it should be. */
+.panel-order__row.is-hidden > span:first-child {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.appearance-panel input[type="color"] {
+  padding: 0;
+  height: 28px;
+  width: 48px;
+  border: 1px solid var(--border);
+  background: none;
+}
+
+/* Compact trims the spacing inside panels rather than shrinking the text,
+   which stays governed by the font-size preference. */
+:root[data-density="compact"] .panel {
+  padding: 8px 10px;
+}
+
+:root[data-density="compact"] .wire-item {
+  padding-bottom: 5px;
+}
+
+:root[data-density="compact"] .rule-card {
+  padding: 6px;
+}
+
+/*
+ * A hidden panel is marked `hidden` rather than unmounted — it keeps running,
+ * which is what makes hiding one safe. The flex container would otherwise
+ * override the attribute's default `display: none`.
+ */
+.workspace__side-column > [hidden] {
+  display: none !important;
+}

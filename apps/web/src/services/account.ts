@@ -29,12 +29,42 @@ export interface AlertSettings {
   cooldown_minutes: number;
 }
 
+export type Theme = "system" | "dark" | "light";
+export type Density = "comfortable" | "compact";
+
+/**
+ * Which direction green means.
+ *
+ * Not a cosmetic choice: in Japan and Korea a rising price is red and a
+ * falling one blue or green, the opposite of the Western convention. Showing a
+ * Japanese trader a red candle for a gain is a misread, not a preference.
+ */
+export type PriceColors = "green_up" | "red_up" | "colorblind";
+
+/** How the workspace is drawn. Presentation only. */
+export interface Appearance {
+  theme: Theme;
+  density: Density;
+  price_colors: PriceColors;
+  /** `#rrggbb`. */
+  accent: string;
+  /** Panels to draw, in order. */
+  panel_order: string[];
+  /** Panels hidden from view. Still evaluated, simply not drawn. */
+  hidden_panels: string[];
+  font_size: number;
+  show_forecast: boolean;
+  show_volume: boolean;
+}
+
 export interface AccountSettings {
-  language: "en" | "ja";
+  /** UI language. The server validates this against its own list. */
+  language: string;
   ai_watchlist_limit: number;
   ai_timeframe: string;
   alerts: AlertSettings;
   base_currency: string;
+  appearance: Appearance;
 }
 
 export interface Account {

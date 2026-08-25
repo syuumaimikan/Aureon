@@ -1,0 +1,365 @@
+//! How the workspace looks, and which panels it shows.
+//!
+//! Kept on the account rather than in browser storage on purpose: the point of
+//! the account system is that a layout arranged on a desktop is the layout
+//! that greets you on a phone. `localStorage` would make each device its own
+//! island.
+//!
+//! Everything here is presentation. Nothing in this module can change what a
+//! bot does, what an order costs, or what the risk engine allows — a panel a
+//! user has hidden is still evaluated, it is simply not drawn. That separation
+//! is what makes it safe to let the layout be fully user-controlled.
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{AccountError, Result};
+
+/// Panels the workspace can show, by stable id.
+///
+/// The ids are the contract with the frontend. Adding one here without the
+/// frontend knowing it is harmless — an unknown panel is skipped — but
+/// renaming one would silently drop it from every saved layout, so they do not
+/// change.
+pub const KNOWN_PANELS: [&str; 12] = [
+    "ai",
+    "trade",
+    "portfolio",
+    "alerts",
+    "watchlist",
+    "goals",
+    "bots",
+    "plugins",
+    "backtest",
+    "wire",
+    "news",
+    "appearance",
+];
+
+/// The colour scheme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    /// Follow the operating system.
+    #[default]
+    System,
+    Dark,
+    Light,
+}
+
+/// How tightly the workspace is packed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Density {
+    Compact,
+    #[default]
+    Comfortable,
+}
+
+/// Which direction green means.
+///
+/// Not a cosmetic choice. In Japan, Korea and much of East Asia red is the
+/// colour of a rising price and blue or green of a falling one — the opposite
+/// of the Western convention. Showing a Japanese trader a red candle for a
+/// gain is not a theme preference, it is a misread.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PriceColors {
+    /// Green up, red down.
+    #[default]
+    GreenUp,
+    /// Red up, blue down.
+    RedUp,
+    /// Blue up, orange down, for red/green colour blindness.
+    Colorblind,
+}
+
+/// Everything about how the workspace is drawn.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Appearance {
+    #[serde(default)]
+    pub theme: Theme,
+    #[serde(default)]
+    pub density: Density,
+    #[serde(default)]
+    pub price_colors: PriceColors,
+    /// Accent colour as `#rrggbb`.
+    #[serde(default = "default_accent")]
+    pub accent: String,
+    /// Panels to draw, in order. Unknown ids are ignored by the client.
+    #[serde(default = "default_panel_order")]
+    pub panel_order: Vec<String>,
+    /// Panels the user has hidden. Still evaluated, simply not drawn.
+    #[serde(default)]
+    pub hidden_panels: Vec<String>,
+    /// Base font size in pixels.
+    #[serde(default = "default_font_size")]
+    pub font_size: u32,
+    /// Show the AI forecast cone on the chart by default.
+    #[serde(default = "default_true")]
+    pub show_forecast: bool,
+    /// Show volume bars by default.
+    #[serde(default = "default_true")]
+    pub show_volume: bool,
+}
+
+fn default_accent() -> String {
+    "#4c8dff".to_string()
+}
+
+fn default_panel_order() -> Vec<String> {
+    KNOWN_PANELS.iter().map(|id| id.to_string()).collect()
+}
+
+fn default_font_size() -> u32 {
+    14
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            theme: Theme::default(),
+            density: Density::default(),
+            price_colors: PriceColors::default(),
+            accent: default_accent(),
+            panel_order: default_panel_order(),
+            hidden_panels: Vec::new(),
+            font_size: default_font_size(),
+            show_forecast: true,
+            show_volume: true,
+        }
+    }
+}
+
+/// Smallest and largest font size offered.
+///
+/// Bounded because the layout stops being usable outside this range, and a
+/// value that arrives from a stale client should not be able to make the app
+/// unreadable until the user finds a settings screen they can no longer see.
+pub const MIN_FONT_SIZE: u32 = 11;
+pub const MAX_FONT_SIZE: u32 = 22;
+
+impl Appearance {
+    pub fn validate(&self) -> Result<()> {
+        if !is_hex_color(&self.accent) {
+            return Err(AccountError::Invalid(format!(
+                "accent must be a colour like #4c8dff, not '{}'",
+                self.accent
+            )));
+        }
+        if !(MIN_FONT_SIZE..=MAX_FONT_SIZE).contains(&self.font_size) {
+            return Err(AccountError::Invalid(format!(
+                "font_size must be between {MIN_FONT_SIZE} and {MAX_FONT_SIZE}"
+            )));
+        }
+        // Hiding every panel leaves a workspace with nothing in it and no
+        // obvious way back, so at least one has to stay.
+        let visible = self
+            .panel_order
+            .iter()
+            .filter(|id| !self.hidden_panels.contains(id))
+            .count();
+        if visible == 0 && !self.panel_order.is_empty() {
+            return Err(AccountError::Invalid(
+                "at least one panel must stay visible".to_string(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// The panels to draw, in order.
+    ///
+    /// A panel this build knows about but the saved order does not mention is
+    /// appended rather than dropped: a user who saved a layout before a
+    /// feature shipped should still see the new feature, not silently lose it.
+    pub fn resolved_panels(&self) -> Vec<String> {
+        let mut resolved: Vec<String> = self
+            .panel_order
+            .iter()
+            .filter(|id| KNOWN_PANELS.contains(&id.as_str()))
+            .filter(|id| !self.hidden_panels.contains(id))
+            .cloned()
+            .collect();
+
+        for known in KNOWN_PANELS {
+            let known = known.to_string();
+            if !self.panel_order.contains(&known) && !self.hidden_panels.contains(&known) {
+                resolved.push(known);
+            }
+        }
+
+        resolved
+    }
+}
+
+/// `#rrggbb`, case-insensitive.
+fn is_hex_color(value: &str) -> bool {
+    value.len() == 7 && value.starts_with('#') && value[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_default_appearance_is_valid() {
+        assert!(Appearance::default().validate().is_ok());
+    }
+
+    #[test]
+    fn every_known_panel_is_shown_by_default() {
+        let resolved = Appearance::default().resolved_panels();
+        assert_eq!(resolved.len(), KNOWN_PANELS.len());
+    }
+
+    #[test]
+    fn a_hidden_panel_is_not_drawn() {
+        let appearance = Appearance {
+            hidden_panels: vec!["backtest".to_string()],
+            ..Appearance::default()
+        };
+        assert!(!appearance
+            .resolved_panels()
+            .contains(&"backtest".to_string()));
+    }
+
+    #[test]
+    fn a_reordered_layout_keeps_its_order() {
+        let appearance = Appearance {
+            panel_order: vec!["bots".to_string(), "ai".to_string()],
+            ..Appearance::default()
+        };
+        let resolved = appearance.resolved_panels();
+        assert_eq!(resolved[0], "bots");
+        assert_eq!(resolved[1], "ai");
+    }
+
+    #[test]
+    fn a_panel_added_after_the_layout_was_saved_still_appears() {
+        // Someone who arranged their workspace before plugins shipped should
+        // find the plugins panel afterwards, not silently lose it.
+        let appearance = Appearance {
+            panel_order: vec!["ai".to_string(), "trade".to_string()],
+            ..Appearance::default()
+        };
+        let resolved = appearance.resolved_panels();
+        assert_eq!(&resolved[..2], &["ai".to_string(), "trade".to_string()]);
+        assert!(resolved.contains(&"plugins".to_string()));
+    }
+
+    #[test]
+    fn a_panel_this_build_does_not_know_is_skipped_rather_than_drawn() {
+        // A layout saved by a newer build, opened by an older one.
+        let appearance = Appearance {
+            panel_order: vec!["ai".to_string(), "from-the-future".to_string()],
+            ..Appearance::default()
+        };
+        assert!(!appearance
+            .resolved_panels()
+            .contains(&"from-the-future".to_string()));
+    }
+
+    #[test]
+    fn hiding_a_panel_the_order_does_not_mention_still_hides_it() {
+        let appearance = Appearance {
+            panel_order: vec!["ai".to_string()],
+            hidden_panels: vec!["news".to_string()],
+            ..Appearance::default()
+        };
+        assert!(!appearance.resolved_panels().contains(&"news".to_string()));
+    }
+
+    #[test]
+    fn hiding_everything_is_refused() {
+        // There would be no way back: the settings screen lives in a panel.
+        let appearance = Appearance {
+            panel_order: KNOWN_PANELS.iter().map(|s| s.to_string()).collect(),
+            hidden_panels: KNOWN_PANELS.iter().map(|s| s.to_string()).collect(),
+            ..Appearance::default()
+        };
+        assert!(appearance.validate().is_err());
+    }
+
+    #[test]
+    fn a_malformed_accent_is_refused() {
+        for bad in ["blue", "#fff", "4c8dff", "#gggggg", "#4c8dff00"] {
+            let appearance = Appearance {
+                accent: bad.to_string(),
+                ..Appearance::default()
+            };
+            assert!(appearance.validate().is_err(), "'{bad}' should be refused");
+        }
+        assert!(Appearance {
+            accent: "#ABCDEF".to_string(),
+            ..Appearance::default()
+        }
+        .validate()
+        .is_ok());
+    }
+
+    #[test]
+    fn an_unreadable_font_size_is_refused() {
+        // A stale client must not be able to shrink the app past the point
+        // where the settings screen can be found again.
+        for bad in [0, 4, 60] {
+            let appearance = Appearance {
+                font_size: bad,
+                ..Appearance::default()
+            };
+            assert!(appearance.validate().is_err(), "{bad} should be refused");
+        }
+    }
+
+    #[test]
+    fn red_up_is_available_because_it_is_the_convention_in_japan() {
+        // Not a theme: showing a Japanese trader a red candle for a gain is a
+        // misread, not a preference.
+        let appearance = Appearance {
+            price_colors: PriceColors::RedUp,
+            ..Appearance::default()
+        };
+        assert!(appearance.validate().is_ok());
+        let json = serde_json::to_string(&appearance).unwrap();
+        assert!(json.contains("\"red_up\""));
+    }
+
+    #[test]
+    fn an_older_stored_appearance_loads_with_the_new_fields_defaulted() {
+        let appearance: Appearance = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
+        assert_eq!(appearance.theme, Theme::Dark);
+        assert_eq!(appearance.font_size, default_font_size());
+        assert_eq!(appearance.price_colors, PriceColors::GreenUp);
+        assert!(appearance.show_forecast);
+        assert!(appearance.validate().is_ok());
+    }
+
+    #[test]
+    fn an_empty_object_is_the_default_appearance() {
+        // What an account written before this feature existed deserializes to.
+        let appearance: Appearance = serde_json::from_str("{}").unwrap();
+        assert_eq!(appearance, Appearance::default());
+    }
+
+    #[test]
+    fn appearance_survives_a_json_round_trip() {
+        let appearance = Appearance {
+            theme: Theme::Light,
+            density: Density::Compact,
+            price_colors: PriceColors::Colorblind,
+            accent: "#ff8800".to_string(),
+            panel_order: vec!["bots".to_string(), "ai".to_string()],
+            hidden_panels: vec!["backtest".to_string()],
+            font_size: 16,
+            show_forecast: false,
+            show_volume: false,
+        };
+        let json = serde_json::to_string(&appearance).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Appearance>(&json).unwrap(),
+            appearance
+        );
+    }
+}

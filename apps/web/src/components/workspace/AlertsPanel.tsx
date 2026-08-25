@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 
+import type { ContentLanguage } from "../../i18n";
+
 import {
   Alert,
   listAlerts,
@@ -10,7 +12,8 @@ import {
 
 interface AlertsPanelProps {
   signedIn: boolean;
-  language: "en" | "ja";
+  /** Content language for the server, not the UI language. */
+  language: ContentLanguage;
   labels: {
     title: string;
     empty: string;

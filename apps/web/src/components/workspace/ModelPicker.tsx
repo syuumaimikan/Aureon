@@ -1,5 +1,7 @@
 import React from "react";
 
+import type { ContentLanguage } from "../../i18n";
+
 import type { ModelsResponse } from "../../services/trading";
 
 interface ModelPickerProps {
@@ -7,7 +9,8 @@ interface ModelPickerProps {
   selected: string;
   symbol: string;
   timeframe: string;
-  language: "en" | "ja";
+  /** Content language for the server, not the UI language. */
+  language: ContentLanguage;
   labels: {
     label: string;
     builtIn: string;

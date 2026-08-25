@@ -7,6 +7,7 @@ import { AiInsightPanel } from "./components/workspace/AiInsightPanel";
 import { AlertsPanel } from "./components/workspace/AlertsPanel";
 import { BacktestPanel } from "./components/workspace/BacktestPanel";
 import { BotPanel } from "./components/workspace/BotPanel";
+import { AppearancePanel } from "./components/workspace/AppearancePanel";
 import { BotBuilder } from "./components/workspace/BotBuilder";
 import type { Strategy as StrategyDocument } from "./services/strategy";
 import { NewsWirePanel } from "./components/workspace/NewsWirePanel";
@@ -23,9 +24,19 @@ import {
   type SelectedInstrument,
 } from "./components/workspace/SymbolSearch";
 import { useAccount } from "./hooks/useAccount";
+import { useAppearance } from "./hooks/useAppearance";
+import type { Appearance as AppearanceSettings } from "./services/account";
 import { useLiveQuotes } from "./hooks/useLiveQuotes";
 import { needsServerAddress } from "./services/endpoint";
-import { getDictionary, type SupportedLanguage } from "./i18n";
+import {
+  LANGUAGES,
+  contentLanguageFor,
+  detectLanguage,
+  getDictionary,
+  isSupported,
+  localeFor,
+  type SupportedLanguage,
+} from "./i18n";
 import {
   ApiError,
   fetchAccount,
@@ -112,7 +123,10 @@ const WATCHLIST: SelectedInstrument[] = [
 ];
 
 export const App: React.FC = () => {
-  const [language, setLanguage] = useState<SupportedLanguage>("en");
+  // Before an account is signed in, the browser's own preference is a better
+  // guess than English. Once there is an account, its stored language wins on
+  // every device — that is the point of storing it.
+  const [language, setLanguage] = useState<SupportedLanguage>(detectLanguage);
   const [instrument, setInstrument] =
     useState<SelectedInstrument>(DEFAULT_INSTRUMENT);
   const [timeframe, setTimeframe] = useState<Timeframe>("d1");
@@ -148,7 +162,20 @@ export const App: React.FC = () => {
     null,
   );
   const t = getDictionary(language);
-  const locale = language === "ja" ? "ja-JP" : "en-US";
+  const locale = localeFor(language);
+  // What the server should compose explanations, alerts and news queries in.
+  // Narrower than the interface language on purpose: those are generated per
+  // request rather than translated once, and the server writes them in
+  // English or Japanese.
+  const contentLanguage = contentLanguageFor(language);
+
+  // Theme, density, accent and direction colours, written as CSS custom
+  // properties on the document root. The unsaved draft wins while the
+  // appearance panel is open, so a choice is visible before it is committed.
+  const [appearanceDraft, setAppearanceDraft] = useState<AppearanceSettings | null>(
+    null,
+  );
+  useAppearance(appearanceDraft ?? user.account?.settings.appearance);
 
   const watchSubscriptions = useMemo(
     () =>
@@ -167,7 +194,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!adoptedLanguage.current && user.account) {
       adoptedLanguage.current = true;
-      setLanguage(user.account.settings.language);
+      // A language this build cannot render would leave a blank interface, so
+      // an unknown one falls back rather than being adopted.
+      const stored = user.account.settings.language;
+      if (isSupported(stored)) setLanguage(stored);
     }
   }, [user.account]);
 
@@ -211,7 +241,7 @@ export const App: React.FC = () => {
         limit: 300,
         horizonSteps,
         model,
-        language,
+        language: contentLanguage,
         includeNews: true,
       });
       setForecast(response);
@@ -223,7 +253,7 @@ export const App: React.FC = () => {
     } finally {
       setLoadingChart(false);
     }
-  }, [instrument, timeframe, horizonSteps, model, language]);
+  }, [instrument, timeframe, horizonSteps, model, contentLanguage]);
 
   const loadNews = useCallback(async () => {
     setLoadingNews(true);
@@ -233,7 +263,7 @@ export const App: React.FC = () => {
           symbol: instrument.symbol,
           assetClass: instrument.assetClass,
           exchange: instrument.exchange,
-          language,
+          language: contentLanguage,
           limit: 12,
         }),
       );
@@ -242,7 +272,7 @@ export const App: React.FC = () => {
     } finally {
       setLoadingNews(false);
     }
-  }, [instrument, language]);
+  }, [instrument, contentLanguage]);
 
   useEffect(() => {
     if (awaitingServer === false) {
@@ -308,6 +338,28 @@ export const App: React.FC = () => {
     "data-mobile-active": mobileTab === tab ? "true" : "false",
   });
 
+  /**
+   * Attributes for one side-column panel.
+   *
+   * `panel` is the stable id the appearance settings order and hide by;
+   * `tab` is which mobile tab it belongs to. They are different things —
+   * several panels share the Alerts tab — so both are needed.
+   *
+   * Hidden panels are marked `hidden` rather than unmounted: the component
+   * keeps running, which is the whole reason hiding one is safe. Order comes
+   * from CSS `order` on a flex column, so reordering costs no re-render.
+   */
+  const sidePanel = (panel: string, tab: MobileTab) => {
+    const layout = appearanceDraft ?? user.account?.settings.appearance;
+    const index = layout?.panel_order.indexOf(panel) ?? -1;
+    return {
+      ...showPanel(tab),
+      "data-panel": panel,
+      hidden: layout?.hidden_panels.includes(panel) ?? false,
+      style: index >= 0 ? { order: index } : undefined,
+    };
+  };
+
   if (awaitingServer === null) {
     return <div className="workspace workspace--booting" />;
   }
@@ -347,7 +399,7 @@ export const App: React.FC = () => {
 
         <SymbolSearch
           current={instrument}
-          language={language}
+          language={contentLanguage}
           labels={t.symbolSearch}
           onSelect={setInstrument}
         />
@@ -410,8 +462,11 @@ export const App: React.FC = () => {
             }
             aria-label="Language"
           >
-            <option value="en">EN</option>
-            <option value="ja">日本語</option>
+            {LANGUAGES.map((entry) => (
+              <option key={entry.code} value={entry.code}>
+                {entry.label}
+              </option>
+            ))}
           </select>
 
           {user.account ? (
@@ -476,7 +531,7 @@ export const App: React.FC = () => {
               selected={model}
               symbol={instrument.symbol}
               timeframe={timeframe}
-              language={language}
+              language={contentLanguage}
               labels={t.modelPicker}
               onSelect={setModel}
             />
@@ -558,15 +613,15 @@ export const App: React.FC = () => {
         </section>
 
         <aside className="workspace__side-column">
-          <div {...showPanel("ai")}>
+          <div {...sidePanel("ai", "ai")}>
             <AiInsightPanel
               forecast={forecast}
-              language={language}
+              language={contentLanguage}
               labels={t.aiInsight}
             />
           </div>
 
-          <div {...showPanel("trade")}>
+          <div {...sidePanel("trade", "trade")}>
             <OrderTicket
               instrument={instrument}
               lastPrice={referencePrice}
@@ -578,7 +633,7 @@ export const App: React.FC = () => {
             />
           </div>
 
-          <div {...showPanel("portfolio")}>
+          <div {...sidePanel("portfolio", "portfolio")}>
             <PortfolioPanel
               account={account}
               labels={t.portfolio}
@@ -595,10 +650,10 @@ export const App: React.FC = () => {
             />
           </div>
 
-          <div {...showPanel("alerts")}>
+          <div {...sidePanel("alerts", "alerts")}>
             <AlertsPanel
               signedIn={user.account !== null}
-              language={language}
+              language={contentLanguage}
               labels={t.alerts}
               locale={locale}
               onSelectSymbol={(symbol, assetClass, exchange) =>
@@ -614,7 +669,7 @@ export const App: React.FC = () => {
             />
           </div>
 
-          <div {...showPanel("alerts")}>
+          <div {...sidePanel("watchlist", "alerts")}>
             <WatchlistPanel
               account={user.account}
               signedIn={user.account !== null}
@@ -639,11 +694,23 @@ export const App: React.FC = () => {
             />
           </div>
 
-          <div {...showPanel("goals")}>
-            <GoalPanel language={language} labels={t.goals} locale={locale} />
+          <div {...sidePanel("appearance", "alerts")}>
+            <AppearancePanel
+              account={user.account}
+              language={language}
+              onLanguageChange={setLanguage}
+              onSaved={() => void user.refresh()}
+              onDraftChange={setAppearanceDraft}
+              labels={t.appearance}
+              panelLabels={t.panelNames}
+            />
           </div>
 
-          <div {...showPanel("bots")}>
+          <div {...sidePanel("goals", "goals")}>
+            <GoalPanel language={contentLanguage} labels={t.goals} locale={locale} />
+          </div>
+
+          <div {...sidePanel("bots", "bots")}>
             {builder && (
               <BotBuilder
                 signedIn={user.account !== null}
@@ -665,6 +732,9 @@ export const App: React.FC = () => {
               reloadKey={pluginRevision}
               onEdit={(strategy) => setBuilder({ strategy })}
             />
+          </div>
+
+          <div {...sidePanel("plugins", "bots")}>
             <PluginPanel
               signedIn={user.account !== null}
               labels={t.plugins}
@@ -672,7 +742,7 @@ export const App: React.FC = () => {
             />
           </div>
 
-          <div {...showPanel("backtest")}>
+          <div {...sidePanel("backtest", "backtest")}>
             <BacktestPanel
               instrument={instrument}
               timeframe={timeframe}
@@ -681,13 +751,16 @@ export const App: React.FC = () => {
             />
           </div>
 
-          <div {...showPanel("news")}>
+          <div {...sidePanel("wire", "news")}>
             <NewsWirePanel
               signedIn={user.account !== null}
               locale={locale}
               labels={t.wire}
               reloadKey={user.account?.favorites.length ?? 0}
             />
+          </div>
+
+          <div {...sidePanel("news", "news")}>
             <NewsPanel
               briefing={briefing}
               loading={loadingNews}
