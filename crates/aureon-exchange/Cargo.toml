@@ -1,0 +1,27 @@
+[package]
+name = "aureon-exchange"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# Read-only exchange API access. The signing schemes are HMAC-SHA256 in every
+# case; the differences are what goes into the string being signed.
+aes-gcm = "0.10"
+async-trait.workspace = true
+aureon-tax = { path = "../aureon-tax" }
+base64 = "0.22"
+chrono.workspace = true
+hmac = "0.12"
+rand = "0.8"
+reqwest.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rust_decimal_macros = "1.35"
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
