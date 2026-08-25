@@ -14,6 +14,10 @@ path = "src/main.rs"
 # one that produces the filed number.
 chrono.workspace = true
 reqwest.workspace = true
+# Terminal echo control needs platform APIs on both Unix and Windows; doing it
+# by hand would be a worse copy of a small, well-tested crate, and getting it
+# wrong puts a password on screen.
+rpassword = "7.3"
 serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

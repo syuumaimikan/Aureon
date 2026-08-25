@@ -1,7 +1,8 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/aureon-core",
+    "crates/aureon-cli",
+  "crates/aureon-core",
     "crates/aureon-account",
     "crates/aureon-api",
     "crates/aureon-market",
