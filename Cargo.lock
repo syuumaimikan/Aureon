@@ -442,6 +442,7 @@ dependencies = [
  "aureon-market",
  "aureon-paper-trading",
  "aureon-portfolio",
+ "aureon-prediction",
  "aureon-strategy",
  "aureon-tax",
  "chrono",
