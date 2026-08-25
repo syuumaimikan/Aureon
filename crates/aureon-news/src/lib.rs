@@ -6,6 +6,7 @@
 //! event class — that the prediction models consume alongside price. News is
 //! never the sole basis for a trading decision.
 
+pub mod article;
 pub mod feed;
 pub mod filter;
 pub mod region;

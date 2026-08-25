@@ -778,5 +778,13 @@
     "disagreementHigh": "The models disagree substantially. A confident-looking headline over a split ensemble deserves less weight than it appears to.",
     "unexplained": "Unexplained",
     "unexplainedNote": "Part of the forecast is not accounted for by the factors above. It is shown rather than folded into the largest bar, because a chart that always adds up would hide it."
+  },
+  "articleReader": {
+    "loading": "Fetching the article…",
+    "close": "Back",
+    "openOriginal": "Read the full article at the source",
+    "excerptNote": "Shown as an excerpt with attribution. The publisher owns the article — open the original to read all of it.",
+    "truncatedNote": "This is an excerpt. There is more at the source, which is where the full article belongs.",
+    "failed": "Could not read it here:"
   }
 }

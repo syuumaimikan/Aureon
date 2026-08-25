@@ -2655,3 +2655,49 @@ a.wire-item__headline:hover {
 .attribution__value {
   text-align: right;
 }
+
+/* --------------------------------------------------------- article reader */
+
+.article-reader {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.article-reader__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.article-reader__title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.article-reader__paragraph {
+  margin: 0;
+  font-size: 13px;
+  /* Looser than the interface elsewhere: this is the one place in the app
+     someone reads continuous prose rather than scanning figures. */
+  line-height: 1.7;
+}
+
+/* A headline that opens the reader is a button, but it should look and sit
+   exactly like the link it replaced. */
+.wire-item__headline--button {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wire-item__headline--button:hover {
+  text-decoration: underline;
+}

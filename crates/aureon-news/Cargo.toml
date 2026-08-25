@@ -9,5 +9,8 @@ serde.workspace = true
 chrono.workspace = true
 tracing.workspace = true
 reqwest.workspace = true
+thiserror.workspace = true
+# For parsing a feed-supplied link before deciding whether to fetch it.
+url = "2"
 serde_json.workspace = true
 tokio.workspace = true

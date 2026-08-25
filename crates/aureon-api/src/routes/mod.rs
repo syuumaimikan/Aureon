@@ -167,6 +167,8 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
         .route("/api/v1/demo/session", delete(demo::end_session))
         .route("/api/v1/demo/mode", put(demo::set_mode))
         .route("/api/v1/sectors", get(search::list_sectors))
+        // Reading an article in place, as an attributed excerpt.
+        .route("/api/v1/news/article", get(news::read_article))
         // How the models are actually doing, measured against what happened.
         .route("/api/v1/models/scorecard", get(scorecard::get_scorecard))
         // The real book: holdings and dividends the user records themselves.

@@ -301,3 +301,45 @@ pub async fn get_wire(
             .collect(),
     }))
 }
+
+// ------------------------------------------------------------- in-app reader
+
+/// Read an article in place, as an attributed excerpt.
+///
+/// # Why this returns an excerpt rather than the page
+///
+/// Publishers own what they write. A reader that silently republishes their
+/// pages in full is giving away something that is not Aureon's to give,
+/// however convenient it would be — so the extract is capped, the source and
+/// canonical link always travel with it, and the client shows both.
+///
+/// The URL comes from a news feed, and a feed is not a trusted source. See
+/// [`aureon_news::article`] for the server-side request forgery guard, which
+/// refuses by default rather than blocking known-bad hosts.
+pub async fn read_article(
+    Query(query): Query<ReadArticleQuery>,
+) -> Result<Json<aureon_news::article::Article>, ApiError> {
+    use aureon_news::article::{fetch_article, ArticleError};
+
+    let source = query.source.unwrap_or_else(|| "the publisher".to_string());
+
+    fetch_article(&query.url, &source)
+        .await
+        .map(Json)
+        .map_err(|error| match error {
+            // The caller can act on all of these; none is a server fault.
+            ArticleError::UnsupportedScheme
+            | ArticleError::Blocked
+            | ArticleError::NotReadable
+            | ArticleError::AggregatorInterstitial => ApiError::BadRequest(error.to_string()),
+            other => ApiError::ServiceUnavailable(other.to_string()),
+        })
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct ReadArticleQuery {
+    pub url: String,
+    /// Shown as the attribution. Taken from the feed entry the link came
+    /// from, because the page itself is not a reliable place to ask.
+    pub source: Option<String>,
+}

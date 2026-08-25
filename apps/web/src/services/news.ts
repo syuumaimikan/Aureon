@@ -71,3 +71,34 @@ export async function fetchNewsWire(
   }
   return (await response.json()) as NewsWireResponse;
 }
+
+/**
+ * An article, as an attributed excerpt.
+ *
+ * Never the whole page — see `aureon_news::article` for why, and for the
+ * server-side request forgery guard that decides which links are fetched.
+ */
+export interface Article {
+  url: string;
+  source: string;
+  title?: string | null;
+  /** Capped. `truncated` says whether there was more. */
+  excerpt: string;
+  truncated: boolean;
+  fetched_at: string;
+}
+
+export async function readArticle(
+  url: string,
+  source: string,
+): Promise<Article> {
+  const base = await apiBaseUrl();
+  const query = new URLSearchParams({ url, source });
+
+  const response = await fetch(`${base}/api/v1/news/article?${query}`);
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.message ?? `Request failed with ${response.status}`);
+  }
+  return (await response.json()) as Article;
+}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 
 import { NewsWireResponse, fetchNewsWire } from "../../services/news";
+import { ArticleReader, type ArticleReaderLabels } from "./ArticleReader";
 import type { NewsItem } from "../../services/trading";
 
 const EVENTS = [
@@ -20,6 +21,7 @@ interface NewsWirePanelProps {
   /** Refetch when this changes — e.g. after favourites are edited. */
   reloadKey?: number;
   labels: Record<string, string>;
+  readerLabels: ArticleReaderLabels;
 }
 
 function relativeTime(timestamp: string, locale: string): string {
@@ -53,9 +55,18 @@ function regionOf(item: NewsItem): string | null {
 export const NewsWirePanel: React.FC<NewsWirePanelProps> = ({
   signedIn,
   locale,
+  readerLabels,
   reloadKey,
   labels,
 }) => {
+  // The article being read, or `null` for the list. An early return rather
+  // than an overlay: the panel is already narrow, and a modal over it would
+  // leave the list scrolling behind the text.
+  const [reading, setReading] = useState<{
+    url: string;
+    source: string;
+    headline: string;
+  } | null>(null);
   const [wire, setWire] = useState<NewsWireResponse | null>(null);
   const [loading, setLoading] = useState(true);
   // `null` means "no choice yet" — the server picks, using the user's
@@ -124,6 +135,22 @@ export const NewsWirePanel: React.FC<NewsWirePanelProps> = ({
     wire != null && wire.total_before_filter > wire.count
       ? wire.total_before_filter - wire.count
       : 0;
+
+  if (reading) {
+    return (
+      <section className="panel">
+        <ArticleReader
+          url={reading.url}
+          source={reading.source}
+          headline={reading.headline}
+          locale={locale}
+          labels={readerLabels}
+          onClose={() => setReading(null)}
+        />
+      </section>
+    );
+  }
+
 
   return (
     <section className="panel news-wire">
@@ -222,14 +249,22 @@ export const NewsWirePanel: React.FC<NewsWirePanelProps> = ({
               )}
             </div>
             {item.url ? (
-              <a
-                href={item.url}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="wire-item__headline"
+              // Opens in place rather than sending the reader away. The
+              // reader itself carries the source and a link to the original,
+              // so nothing is hidden by keeping them here.
+              <button
+                type="button"
+                className="wire-item__headline wire-item__headline--button"
+                onClick={() =>
+                  setReading({
+                    url: item.url as string,
+                    source: item.source,
+                    headline: item.headline,
+                  })
+                }
               >
                 {item.headline}
-              </a>
+              </button>
             ) : (
               <span className="wire-item__headline">{item.headline}</span>
             )}

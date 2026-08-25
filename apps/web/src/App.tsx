@@ -863,6 +863,7 @@ export const App: React.FC = () => {
                 signedIn={user.account !== null}
                 locale={locale}
                 labels={t.wire}
+                readerLabels={t.articleReader}
                 reloadKey={user.account?.favorites.length ?? 0}
               />
             </div>
@@ -925,6 +926,7 @@ export const App: React.FC = () => {
             signedIn={user.account !== null}
             locale={locale}
             labels={t.wire}
+            readerLabels={t.articleReader}
             reloadKey={user.account?.favorites.length ?? 0}
           />
         </section>
