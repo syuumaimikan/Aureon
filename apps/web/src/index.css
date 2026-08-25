@@ -265,7 +265,10 @@ body {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  width: min(440px, 90vw);
+  /* Wider than it was. The rows carry a ticker, a name, a sector and an
+     exchange, and at 440px the name was truncating on most results -- which
+     is the field people actually read to recognise a company. */
+  width: min(560px, 92vw);
   background: var(--surface-raised);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
@@ -292,17 +295,37 @@ body {
 }
 
 .symbol-search__results {
-  max-height: 320px;
+  max-height: 380px;
   overflow-y: auto;
+}
+
+.symbol-search__group + .symbol-search__group {
+  margin-top: 6px;
+}
+
+.symbol-search__group-title {
+  margin: 0;
+  padding: 5px 8px 3px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  /* Sticky, so the market a row belongs to stays visible while scrolling a
+     long result set -- which is the point of grouping at all. */
+  position: sticky;
+  top: 0;
+  background: var(--surface-raised);
+  z-index: 1;
 }
 
 .symbol-search__result {
   display: grid;
-  grid-template-columns: 72px 1fr auto;
-  gap: 8px;
+  grid-template-columns: 78px minmax(0, 1fr) auto;
+  gap: 10px;
   align-items: center;
   width: 100%;
-  padding: 7px 8px;
+  padding: 8px;
   background: transparent;
   border: none;
   border-radius: 6px;
@@ -312,8 +335,29 @@ body {
   font-size: 13px;
 }
 
-.symbol-search__result:hover {
+/* One highlight style for both hover and the keyboard cursor, because they
+   are kept in sync -- two different highlights would show the mouse and the
+   arrow keys disagreeing about which row Enter picks. */
+.symbol-search__result:hover,
+.symbol-search__result.is-highlighted {
   background: var(--surface);
+}
+
+.symbol-search__result.is-highlighted {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.symbol-search__result-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.symbol-search__result-sector {
+  font-size: 10px;
+  color: var(--text-muted);
+  opacity: 0.75;
 }
 
 .symbol-search__result-ticker {

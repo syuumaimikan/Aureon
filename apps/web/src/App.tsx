@@ -39,6 +39,7 @@ import {
   getDictionary,
   isSupported,
   localeFor,
+  storeLanguage,
   type SupportedLanguage,
 } from "./i18n";
 import {
@@ -124,9 +125,9 @@ const WATCHLIST: SelectedInstrument[] = [
 ];
 
 export const App: React.FC = () => {
-  // Before an account is signed in, the browser's own preference is a better
-  // guess than English. Once there is an account, its stored language wins on
-  // every device — that is the point of storing it.
+  // Three sources, in order: the device's own remembered choice, then the
+  // browser's list, then English. Once an account is signed in its stored
+  // language wins on every device -- that is the point of storing it there.
   const [language, setLanguage] = useState<SupportedLanguage>(detectLanguage);
   const [instrument, setInstrument] =
     useState<SelectedInstrument>(DEFAULT_INSTRUMENT);
@@ -551,9 +552,15 @@ export const App: React.FC = () => {
           <select
             className="language-select"
             value={language}
-            onChange={(event) =>
-              setLanguage(event.target.value as SupportedLanguage)
-            }
+            onChange={(event) => {
+              const chosen = event.target.value as SupportedLanguage;
+              setLanguage(chosen);
+              // Remembered on the device as well as applied now, so the
+              // choice survives a reload and a signed-out visit. The account
+              // copy is written by the appearance panel, which is where a
+              // signed-in user changes it for every device.
+              storeLanguage(chosen);
+            }}
             aria-label="Language"
           >
             {LANGUAGES.map((entry) => (

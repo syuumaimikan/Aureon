@@ -132,9 +132,47 @@ export function localeFor(lang: string): string {
  * Used only before the user has chosen: once an account has a language, that
  * is what is shown on every device, which is the point of storing it.
  */
+const LANGUAGE_KEY = "aureon.language";
+
+/**
+ * The language this device was told to use, if it was told.
+ *
+ * Separate from the account's stored language, which only exists once
+ * somebody has signed in. Without a device-level preference the only way to
+ * change the interface before signing in is to change the browser's own
+ * language, which is a much larger hammer than the job needs.
+ */
+export function storedLanguage(): SupportedLanguage | null {
+  try {
+    const raw = window.localStorage.getItem(LANGUAGE_KEY);
+    return raw && isSupported(raw) ? raw : null;
+  } catch {
+    // Private browsing, or storage disabled.
+    return null;
+  }
+}
+
+export function storeLanguage(language: SupportedLanguage): void {
+  try {
+    window.localStorage.setItem(LANGUAGE_KEY, language);
+  } catch {
+    // The choice still applies for this session.
+  }
+}
+
+/**
+ * Which language to open in.
+ *
+ * A device preference beats the browser's list, because it was set
+ * deliberately and the browser's was not. An account's own language beats
+ * both once there is one — that is the point of storing it per account.
+ */
 export function detectLanguage(
   preferred: readonly string[] = navigator.languages ?? [],
 ): SupportedLanguage {
+  const chosen = storedLanguage();
+  if (chosen) return chosen;
+
   for (const tag of preferred) {
     const base = tag.split("-")[0].toLowerCase();
     if (isSupported(base)) return base;

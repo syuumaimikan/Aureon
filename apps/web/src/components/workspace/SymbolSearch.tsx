@@ -73,6 +73,9 @@ export const SymbolSearch: React.FC<SymbolSearchProps> = ({
   const [reach, setReach] = useState<{ live: boolean; catalog: number } | null>(
     null,
   );
+  // Which row the keyboard is on. Reset whenever the result set changes, so
+  // Enter never fires on a row that has scrolled out from under the cursor.
+  const [highlighted, setHighlighted] = useState(0);
   const [results, setResults] = useState<SymbolSearchResult[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -98,6 +101,7 @@ export const SymbolSearch: React.FC<SymbolSearchProps> = ({
           // Ignore responses that arrived out of order.
           if (requestId === requestIdRef.current) {
             setResults(response.results);
+            setHighlighted(0);
             setReach({
               live: response.live_lookup,
               catalog: response.catalog_size,
@@ -144,6 +148,49 @@ export const SymbolSearch: React.FC<SymbolSearchProps> = ({
       ? current.displayNameJa
       : current.displayName;
 
+  const choose = (result: SymbolSearchResult) => {
+    onSelect(toSelected(result));
+    setOpen(false);
+    setText("");
+  };
+
+  /**
+   * Results grouped by venue, in the order the filter row lists them.
+   *
+   * A flat list mixes a Tokyo listing, a US one and a crypto pair with only a
+   * small exchange tag to tell them apart -- and the exchange is the first
+   * thing a reader needs when two markets use the same ticker.
+   */
+  const grouped = VENUE_FILTERS.filter((filter) => filter.key !== "all")
+    .map((filter) => ({
+      venue: filter.key as MarketVenue,
+      label: filter.label,
+      items: results.filter((result) => result.venue === filter.key),
+    }))
+    .filter((group) => group.items.length > 0);
+
+  // The same order the groups render in, so arrow keys walk the list as it
+  // appears rather than as it arrived.
+  const flattened = grouped.flatMap((group) => group.items);
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (flattened.length === 0) return;
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setHighlighted((index) => (index + 1) % flattened.length);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setHighlighted((index) => (index - 1 + flattened.length) % flattened.length);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      const picked = flattened[highlighted];
+      if (picked) choose(picked);
+    } else if (event.key === "Escape") {
+      setOpen(false);
+    }
+  };
+
   return (
     <div className="symbol-search" ref={containerRef}>
       <button
@@ -167,6 +214,7 @@ export const SymbolSearch: React.FC<SymbolSearchProps> = ({
             value={text}
             placeholder={labels.placeholder}
             onChange={(event) => setText(event.target.value)}
+            onKeyDown={onKeyDown}
           />
 
           <div className="symbol-search__filters">
@@ -217,37 +265,57 @@ export const SymbolSearch: React.FC<SymbolSearchProps> = ({
                 {sector === "all" ? labels.noResults : labels.noResultsInSector}
               </p>
             )}
-            {results.map((result) => {
-              const name =
-                language === "ja" && result.display_name_ja
-                  ? result.display_name_ja
-                  : result.display_name;
-              return (
-                <button
-                  key={`${result.id.symbol}-${result.id.exchange ?? ""}-${result.source}`}
-                  type="button"
-                  className="symbol-search__result"
-                  onClick={() => {
-                    onSelect(toSelected(result));
-                    setOpen(false);
-                    setText("");
-                  }}
-                >
-                  <span className="symbol-search__result-ticker">
-                    {result.id.symbol}
-                  </span>
-                  <span className="symbol-search__result-name">{name}</span>
-                  <span className="symbol-search__result-meta">
-                    {result.id.exchange ?? result.venue.toUpperCase()}
-                    <span
-                      className={`tag tag--${result.source === "catalog" ? "catalog" : "live"}`}
+            {grouped.map((group) => (
+              <div key={group.venue} className="symbol-search__group">
+                <h4 className="symbol-search__group-title">
+                  {group.label}
+                  <span className="muted small"> {group.items.length}</span>
+                </h4>
+
+                {group.items.map((result) => {
+                  const name =
+                    language === "ja" && result.display_name_ja
+                      ? result.display_name_ja
+                      : result.display_name;
+                  const index = flattened.indexOf(result);
+                  return (
+                    <button
+                      key={`${result.id.symbol}-${result.id.exchange ?? ""}-${result.source}`}
+                      type="button"
+                      className={`symbol-search__result ${
+                        index === highlighted ? "is-highlighted" : ""
+                      }`}
+                      // Hovering moves the keyboard cursor too, so the mouse
+                      // and the arrow keys never disagree about which row
+                      // Enter would pick.
+                      onMouseEnter={() => setHighlighted(index)}
+                      onClick={() => choose(result)}
                     >
-                      {result.source === "catalog" ? labels.catalog : labels.live}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
+                      <span className="symbol-search__result-ticker">
+                        {result.id.symbol}
+                      </span>
+                      <span className="symbol-search__result-body">
+                        <span className="symbol-search__result-name">{name}</span>
+                        {result.sector && (
+                          <span className="symbol-search__result-sector">
+                            {result.sector}
+                          </span>
+                        )}
+                      </span>
+                      <span className="symbol-search__result-meta">
+                        {result.id.exchange ?? result.venue.toUpperCase()}
+                        {/* Only live results carry a tag. Labelling the
+                            catalogued majority adds a badge to every row and
+                            makes the rare one harder to spot. */}
+                        {result.source !== "catalog" && (
+                          <span className="tag tag--live">{labels.live}</span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
           </div>
 
           {/* The catalog is not the limit of what can be traded, and a search
