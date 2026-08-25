@@ -16,7 +16,14 @@ pub enum SignalDirection {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PredictionInterval {
+    /// **A return fraction, not a price.** `-0.027` is −2.7%.
+    ///
+    /// Stated because the field name does not say so and the values look
+    /// plausible either way — a reader who assumes prices divides by the
+    /// spot and gets a spread a hundredth of its real size, which renders as
+    /// near-certainty rather than as an error.
     pub lower_bound: Decimal,
+    /// A return fraction, on the same basis as [`Self::lower_bound`].
     pub upper_bound: Decimal,
     pub confidence_level: f64, // e.g., 0.95 for 95%
 }

@@ -1,3 +1,5 @@
+pub mod attribution;
+pub mod distribution;
 pub mod forecast;
 pub mod news_context;
 pub mod scorecard;
@@ -116,6 +118,13 @@ pub struct PredictionComparison {
     pub consensus: EnsembleConsensus,
     pub candidates: Vec<ModelPredictionCandidate>,
 }
+
+/// How hard disagreement pulls the ensemble's expected return toward zero.
+///
+/// Public because [`crate::attribution`] has to apply the same figure to
+/// explain the same number. Two copies would let the explanation drift from
+/// the forecast without anything failing.
+pub const DISAGREEMENT_RETURN_DAMPING: f64 = 0.18;
 
 pub struct BaselinePredictor;
 pub struct MomentumPredictor;
@@ -384,8 +393,13 @@ impl MultiModelPredictor {
         let confidence =
             (weighted_confidence * (1.0 - disagreement_score * 0.28)).clamp(0.05, 0.99);
         let uncertainty = (weighted_uncertainty + disagreement_score * 0.22).clamp(0.02, 0.98);
-        let expected_return =
-            (weighted_expected_return * (1.0 - disagreement_score * 0.18)).clamp(-0.25, 0.25);
+        // Shrunk toward zero when the members disagree: a forecast the
+        // ensemble is arguing with itself about should not be stated as
+        // confidently as one they all agree on. The constant is shared with
+        // `attribution` so the explanation and the number cannot drift apart.
+        let expected_return = (weighted_expected_return
+            * (1.0 - disagreement_score * DISAGREEMENT_RETURN_DAMPING))
+            .clamp(-0.25, 0.25);
         let interval_widening = disagreement_score * 0.015 + input.regime.volatility_score * 0.10;
 
         let dominant_signal = signal_from_probabilities(

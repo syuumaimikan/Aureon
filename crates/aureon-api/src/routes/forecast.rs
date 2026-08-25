@@ -74,6 +74,15 @@ pub struct ForecastResponse {
     pub comparison: aureon_prediction::PredictionComparison,
     pub news_signal: Option<NewsSignal>,
     pub news_adjustment: NewsAdjustment,
+    /// The forecast's full shape: a histogram and threshold probabilities.
+    ///
+    /// `None` when the interval it is derived from is unusable. Absent rather
+    /// than flat, because a flat distribution would be a claim of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distribution: Option<aureon_prediction::distribution::ReturnDistribution>,
+    /// What actually moved the number, decomposed from the ensemble weights
+    /// and the news adjustment that were really applied.
+    pub attribution: aureon_prediction::attribution::Attribution,
     /// Whether the exchange is trading right now, and when it next opens or
     /// closes. Included here so the chart never has to guess whether the last
     /// candle is live or hours old.
@@ -231,6 +240,30 @@ pub async fn get_forecast(
     )
     .await;
 
+    // Both are derived from figures already computed above -- see the module
+    // docs for why neither adds information the model did not state.
+    //
+    // The interval bounds are return fractions, not prices; the type says so
+    // now because getting it wrong produces a spread a hundredth of its real
+    // size, which renders as near-certainty rather than as an error.
+    let distribution = aureon_prediction::distribution::from_return_interval(
+        decimal_to_f64(&decision.prediction.expected_return),
+        decimal_to_f64(&decision.prediction.interval.lower_bound),
+        decimal_to_f64(&decision.prediction.interval.upper_bound),
+        decision.prediction.interval.confidence_level,
+    );
+
+    let attribution = aureon_prediction::attribution::attribute(
+        &ensemble.comparison,
+        decimal_to_f64(&decision.prediction.expected_return),
+        // The figure the news layer actually applied, not a re-derivation.
+        if news_adjustment.applied {
+            news_adjustment.return_delta
+        } else {
+            0.0
+        },
+    );
+
     Ok(Json(ForecastResponse {
         symbol: instrument.symbol.clone(),
         asset_class: instrument.asset_class.to_string(),
@@ -247,6 +280,8 @@ pub async fn get_forecast(
         decision,
         comparison: ensemble.comparison,
         news_signal,
+        distribution,
+        attribution,
         news_adjustment,
         market_status: calendar.status(),
     }))
