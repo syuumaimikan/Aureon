@@ -17,6 +17,7 @@ members = [
     "crates/aureon-broker",
     "crates/aureon-ml",
     "crates/aureon-strategy",
+  "crates/aureon-tax",
     "apps/desktop/src-tauri",
 ]
 
