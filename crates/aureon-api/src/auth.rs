@@ -40,7 +40,7 @@ impl FromRequestParts<Arc<AppState>> for AuthenticatedAccount {
             ApiError::Unauthorized("sign in to use this endpoint".to_string())
         })?;
 
-        match state.accounts.authenticate(&token) {
+        match state.accounts.authenticate(&token).await {
             Ok((account, session)) => Ok(Self { account, session }),
             // An expired session is distinguished from an invalid one so the
             // client knows to prompt for a sign-in rather than report a fault.
@@ -73,7 +73,7 @@ impl FromRequestParts<Arc<AppState>> for OptionalAccount {
             return Ok(Self(None));
         };
 
-        Ok(Self(state.accounts.authenticate(&token).ok().map(
+        Ok(Self(state.accounts.authenticate(&token).await.ok().map(
             |(account, session)| AuthenticatedAccount { account, session },
         )))
     }

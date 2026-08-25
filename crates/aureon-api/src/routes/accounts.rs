@@ -60,6 +60,7 @@ pub async fn register(
             &payload.password,
             &device_label(&headers),
         )
+        .await
         .map_err(map_account_error)?;
 
     Ok(Json(AuthResponse {
@@ -78,6 +79,7 @@ pub async fn login(
     let result = state
         .accounts
         .sign_in(&payload.email, &payload.password, &device_label(&headers))
+        .await
         .map_err(map_account_error)?;
 
     Ok(Json(AuthResponse {
@@ -100,6 +102,7 @@ pub async fn logout(
     let ok = state
         .accounts
         .sign_out(caller.session.id)
+        .await
         .map_err(map_account_error)?;
     Ok(Json(StatusResponse { ok }))
 }
@@ -129,6 +132,7 @@ pub async fn change_password(
             &payload.new_password,
             &device_label(&headers),
         )
+        .await
         .map_err(map_account_error)?;
 
     Ok(Json(AuthResponse {
@@ -152,6 +156,7 @@ pub async fn list_sessions(
     let sessions = state
         .accounts
         .sessions(caller.id())
+        .await
         .map_err(map_account_error)?
         .into_iter()
         .map(|session| {
@@ -171,6 +176,7 @@ pub async fn revoke_session(
     let ok = state
         .accounts
         .revoke_session(caller.id(), session_id)
+        .await
         .map_err(map_account_error)?;
     Ok(Json(StatusResponse { ok }))
 }
@@ -201,6 +207,7 @@ pub async fn update_settings(
     let (account, dropped) = state
         .accounts
         .update_settings(caller.id(), settings)
+        .await
         .map_err(map_account_error)?;
 
     Ok(Json(SettingsResponse {
@@ -257,6 +264,7 @@ pub async fn add_favorite(
     let account = state
         .accounts
         .add_favorite(caller.id(), payload.into())
+        .await
         .map_err(map_account_error)?;
     Ok(Json(lists(&account)))
 }
@@ -269,6 +277,7 @@ pub async fn remove_favorite(
     let account = state
         .accounts
         .remove_favorite(caller.id(), &payload.into())
+        .await
         .map_err(map_account_error)?;
     Ok(Json(lists(&account)))
 }
@@ -281,6 +290,7 @@ pub async fn add_to_watchlist(
     let account = state
         .accounts
         .add_to_watchlist(caller.id(), payload.into())
+        .await
         .map_err(map_account_error)?;
     Ok(Json(lists(&account)))
 }
@@ -293,6 +303,7 @@ pub async fn remove_from_watchlist(
     let account = state
         .accounts
         .remove_from_watchlist(caller.id(), &payload.into())
+        .await
         .map_err(map_account_error)?;
     Ok(Json(lists(&account)))
 }

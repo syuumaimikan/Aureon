@@ -1,6 +1,6 @@
 use aureon_core::{AppEnvironment, Candle, Quote, TradingMode};
 use aureon_market::{MarketDataService, SymbolSearchProvider};
-use aureon_account::{AccountService, Alert, InMemoryAccountStore};
+use aureon_account::{AccountService, AccountStore, Alert};
 use aureon_ml::CustomModelRegistry;
 use aureon_news::LiveFeedClient;
 use aureon_paper_trading::PaperAccount;
@@ -92,6 +92,8 @@ pub struct AppStateConfig {
     pub initial_cash: f64,
     /// Directory trained models are read from.
     pub model_root: String,
+    /// Where accounts live. Postgres when persistence is on, memory otherwise.
+    pub account_store: Arc<dyn AccountStore>,
 }
 
 impl AppState {
@@ -120,10 +122,7 @@ impl AppState {
             news_cache: Arc::new(Mutex::new(HashMap::new())),
             strategies: Arc::new(Mutex::new(HashMap::new())),
             goals: Arc::new(Mutex::new(HashMap::new())),
-            // In memory unless a database is configured. Persisting accounts
-            // is what makes a phone and a desktop see the same lists across
-            // restarts, so this is the piece to swap first.
-            accounts: AccountService::new(Arc::new(InMemoryAccountStore::new())),
+            accounts: AccountService::new(config.account_store),
             alerts: Arc::new(Mutex::new(HashMap::new())),
         })
     }

@@ -28,7 +28,11 @@ pub mod ui;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use aureon_core::Timeframe;
-use aureon_data::{connect, run_migrations, seed_default_market_universe, DatabaseConfig};
+use aureon_account::{AccountStore, InMemoryAccountStore};
+use aureon_data::{
+    connect, run_migrations, seed_default_market_universe, DatabaseConfig,
+    PostgresAccountStore,
+};
 use aureon_market::{
     MarketDataService, MockMarketDataProvider, SymbolSearchProvider, YahooFinanceMarketDataProvider,
     YahooSymbolSearchProvider,
@@ -95,6 +99,20 @@ pub async fn build_state(config: &ServerConfig) -> Arc<AppState> {
         None
     };
 
+    // Accounts persist only when there is a database. Without one they live
+    // in memory, which means a restart signs everyone out -- worth saying out
+    // loud rather than discovering.
+    let account_store: Arc<dyn AccountStore> = match database_pool.as_ref() {
+        Some(pool) => Arc::new(PostgresAccountStore::new(pool.clone())),
+        None => {
+            tracing::warn!(
+                "accounts are stored in memory; a restart will sign every user out. \
+                 Set ENABLE_DB_PERSISTENCE=true to keep them."
+            );
+            Arc::new(InMemoryAccountStore::new())
+        }
+    };
+
     AppState::new(AppStateConfig {
         environment: config.environment,
         market_data,
@@ -109,6 +127,7 @@ pub async fn build_state(config: &ServerConfig) -> Arc<AppState> {
         stream_interval_seconds: config.stream_interval_seconds,
         initial_cash: DEFAULT_INITIAL_CASH,
         model_root: config.model_root.clone(),
+        account_store,
     })
 }
 

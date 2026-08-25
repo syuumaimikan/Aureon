@@ -20,12 +20,15 @@
 //! use std::sync::Arc;
 //! use aureon_account::{AccountService, InMemoryAccountStore};
 //!
+//! # tokio_test::block_on(async {
 //! let service = AccountService::new(Arc::new(InMemoryAccountStore::new()));
 //! let signed_in = service
 //!     .register("person@example.com", "Person", "the quiet ferry at dawn", "Desktop")
+//!     .await
 //!     .expect("registration should succeed");
 //!
-//! assert!(service.authenticate(&signed_in.token).is_ok());
+//! assert!(service.authenticate(&signed_in.token).await.is_ok());
+//! # });
 //! ```
 
 pub mod alerts;

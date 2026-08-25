@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+aureon-account = { path = "../aureon-account" }
 aureon-core = { path = "../aureon-core" }
 aureon-market = { path = "../aureon-market" }
 aureon-paper-trading = { path = "../aureon-paper-trading" }

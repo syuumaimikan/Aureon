@@ -1,5 +1,6 @@
 //! Data normalisation, caching and storage operations.
 
+pub mod accounts;
 pub mod bootstrap;
 pub mod config;
 pub mod database;
@@ -7,6 +8,7 @@ pub mod error;
 pub mod postgres;
 pub mod repository;
 
+pub use accounts::PostgresAccountStore;
 pub use bootstrap::seed_default_market_universe;
 pub use config::DatabaseConfig;
 pub use database::{connect, run_migrations};
