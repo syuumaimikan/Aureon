@@ -9,6 +9,7 @@ pub mod notifications;
 pub mod postgres;
 pub mod repository;
 pub mod strategies;
+pub mod tax;
 
 pub use accounts::PostgresAccountStore;
 pub use bootstrap::seed_default_market_universe;
@@ -28,6 +29,7 @@ pub use repository::{
     SyncJobItem, SyncJobRecord, SyncJobRepository,
 };
 pub use strategies::PostgresStrategyStore;
+pub use tax::PostgresTaxStore;
 
 pub fn data_subsystem_ready() -> bool {
     true

@@ -60,12 +60,42 @@ pub trait PriceSource: Send + Sync {
     }
 }
 
-/// How far from the requested minute a price may be taken.
+/// How far from the requested minute a price may be taken, for minute data.
 ///
 /// Crypto trades continuously, so a gap this wide means the series genuinely
 /// has a hole rather than that the market was closed. Wider than this and the
 /// figure stops describing the transaction.
 pub const MAX_PRICE_GAP: Duration = Duration::minutes(30);
+
+/// The gap allowed for daily data.
+///
+/// A daily series has one observation per day, so the nearest one to an
+/// afternoon trade is legitimately hours away — refusing it would make every
+/// figure unresolvable. Half a day, so a trade is always matched to the
+/// closest daily close rather than reaching past it to the next.
+pub const MAX_DAILY_PRICE_GAP: Duration = Duration::hours(13);
+
+/// How often the source observes a price.
+///
+/// The tolerance for "near enough" is a property of the data, not a global
+/// constant: 30 minutes is right for minute bars and refuses every lookup
+/// against daily ones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Resolution {
+    #[default]
+    Minute,
+    Daily,
+}
+
+impl Resolution {
+    fn max_gap(&self) -> Duration {
+        match self {
+            Self::Minute => MAX_PRICE_GAP,
+            Self::Daily => MAX_DAILY_PRICE_GAP,
+        }
+    }
+}
 
 /// Minute-resolution price history, held in memory.
 ///
@@ -78,6 +108,7 @@ pub struct PriceTable {
     /// observation either side can be found without scanning.
     series: BTreeMap<(String, String), BTreeMap<i64, Decimal>>,
     source: String,
+    resolution: Resolution,
 }
 
 impl PriceTable {
@@ -85,7 +116,16 @@ impl PriceTable {
         Self {
             series: BTreeMap::new(),
             source: source.into(),
+            resolution: Resolution::Minute,
         }
+    }
+
+    /// Declare how often the source observes, which sets how far a lookup may
+    /// reach. Building a table from daily bars without this refuses every
+    /// lookup that is not within half an hour of midnight.
+    pub fn with_resolution(mut self, resolution: Resolution) -> Self {
+        self.resolution = resolution;
+        self
     }
 
     /// Record one observation.
@@ -148,7 +188,7 @@ impl PriceTable {
         };
 
         let observed = DateTime::from_timestamp(pick.0 * 60, 0)?;
-        if (observed - at).num_minutes().abs() > MAX_PRICE_GAP.num_minutes() {
+        if (observed - at).num_minutes().abs() > self.resolution.max_gap().num_minutes() {
             return None;
         }
         Some((observed, pick.1))
@@ -543,5 +583,93 @@ mod tests {
                 at("2026-03-01T09:00:00Z")
             )
             .is_err());
+    }
+}
+
+#[cfg(test)]
+mod resolution_tests {
+    use super::*;
+    use rust_decimal_macros::dec;
+
+    fn at(text: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(text)
+            .unwrap()
+            .with_timezone(&Utc)
+    }
+
+    fn daily() -> PriceTable {
+        let mut table = PriceTable::new("daily-bars").with_resolution(Resolution::Daily);
+        let btc = Asset::new("BTC");
+        let jpy = Asset::new("JPY");
+        table.insert(&btc, &jpy, at("2026-08-24T00:00:00Z"), dec!(12000000));
+        table.insert(&btc, &jpy, at("2026-08-25T00:00:00Z"), dec!(12350000));
+        table
+    }
+
+    #[test]
+    fn a_daily_table_can_value_an_afternoon_trade() {
+        // The bug this fixes: a 30-minute tolerance refuses every lookup
+        // against daily bars except the few minutes around midnight, so a
+        // portfolio valued at 08:33 showed every asset as unpriced.
+        let price = daily()
+            .price_at(
+                &Asset::new("BTC"),
+                &Asset::new("JPY"),
+                at("2026-08-25T08:33:00Z"),
+            )
+            .unwrap();
+        assert_eq!(price, dec!(12350000));
+    }
+
+    #[test]
+    fn a_daily_lookup_takes_the_nearer_days_close() {
+        let btc = Asset::new("BTC");
+        let jpy = Asset::new("JPY");
+
+        // 20:00 on the 24th is nearer to the 25th's midnight close.
+        assert_eq!(
+            daily()
+                .price_at(&btc, &jpy, at("2026-08-24T20:00:00Z"))
+                .unwrap(),
+            dec!(12350000)
+        );
+        // 04:00 is still nearer to the 24th's.
+        assert_eq!(
+            daily()
+                .price_at(&btc, &jpy, at("2026-08-24T04:00:00Z"))
+                .unwrap(),
+            dec!(12000000)
+        );
+    }
+
+    #[test]
+    fn a_daily_table_still_refuses_a_price_from_days_away() {
+        // The tolerance widens with the resolution; it does not disappear.
+        assert!(daily()
+            .price_at(
+                &Asset::new("BTC"),
+                &Asset::new("JPY"),
+                at("2026-09-15T12:00:00Z")
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn a_minute_table_keeps_the_tighter_tolerance() {
+        // Declaring the resolution must not loosen minute data, where a
+        // half-hour-old price is already a different price.
+        let mut table = PriceTable::new("minute-bars");
+        let btc = Asset::new("BTC");
+        let jpy = Asset::new("JPY");
+        table.insert(&btc, &jpy, at("2026-08-25T00:00:00Z"), dec!(12000000));
+
+        assert!(table
+            .price_at(&btc, &jpy, at("2026-08-25T08:33:00Z"))
+            .is_err());
+    }
+
+    #[test]
+    fn minute_is_the_default_so_a_table_is_never_accidentally_loose() {
+        assert_eq!(Resolution::default(), Resolution::Minute);
     }
 }

@@ -39,18 +39,34 @@
 //! method is an input because it is a decision the user made with their tax
 //! office, not one this code is entitled to make for them.
 
+pub mod chain;
 pub mod cost_basis;
 pub mod error;
 pub mod import;
+pub mod ledger;
+pub mod portfolio;
 pub mod price;
+pub mod report;
+pub mod simulate;
+pub mod store;
 pub mod transaction;
 
+pub use chain::{ChainError, ChainScanner, ScanOutcome};
 pub use cost_basis::{
     to_filing_precision, Calculation, Engine, Holding, IncomeEvent, Method, RealizedGain,
 };
 pub use error::{TaxError, TaxResult};
 pub use import::{read_csv, CsvFormat, ImportReport, SkippedRow};
+pub use ledger::{Ledger, LedgerResult, LedgerSettings, YearResult};
+pub use portfolio::{value_at, Portfolio, Position};
 pub use price::{
-    LayeredPrices, ManualPrices, PriceSource, PriceTable, RecordedPrice, MAX_PRICE_GAP,
+    LayeredPrices, ManualPrices, PriceSource, PriceTable, RecordedPrice, Resolution,
+    MAX_DAILY_PRICE_GAP, MAX_PRICE_GAP,
 };
+pub use report::{
+    annual, income_csv, realized_csv, years_covered, AnnualReport, AssetSummary, IncomeSummary,
+    TaxYear, VenueSummary,
+};
+pub use simulate::{quantity_within_gain_cap, simulate, ProposedTrade, Simulation};
+pub use store::{InMemoryTaxStore, ManualPrice, TaxStore, TransactionQuery, WatchedWallet};
 pub use transaction::{Asset, Transaction, TxKind, Venue, VenueKind};

@@ -1,5 +1,6 @@
 //! Market ingestion interfaces and provider integrations.
 
+pub mod chain;
 pub mod error;
 pub mod instrument;
 pub mod mock;
@@ -10,6 +11,7 @@ pub mod service;
 pub mod universe;
 pub mod yahoo;
 
+pub use chain::EtherscanScanner;
 pub use error::{MarketDataError, Result};
 pub use instrument::{default_market_universe, MarketInstrument};
 pub use mock::MockMarketDataProvider;

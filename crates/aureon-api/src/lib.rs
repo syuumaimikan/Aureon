@@ -33,8 +33,9 @@ use aureon_account::{
 use aureon_core::Timeframe;
 use aureon_data::{
     connect, run_migrations, seed_default_market_universe, DatabaseConfig, PostgresAccountStore,
-    PostgresNotificationStore, PostgresStrategyStore,
+    PostgresNotificationStore, PostgresStrategyStore, PostgresTaxStore,
 };
+use aureon_market::EtherscanScanner;
 use aureon_market::{
     MarketDataService, MockMarketDataProvider, SymbolSearchProvider,
     YahooFinanceMarketDataProvider, YahooSymbolSearchProvider,
@@ -42,6 +43,7 @@ use aureon_market::{
 use aureon_notify::{PushSender, VapidKey};
 use aureon_paper_trading::DEFAULT_INITIAL_CASH;
 use aureon_strategy::{InMemoryStrategyStore, StrategyStore};
+use aureon_tax::{ChainScanner, InMemoryTaxStore, TaxStore};
 use axum::Router;
 use tokio::net::TcpListener;
 use tower_http::cors::{Any, CorsLayer};
@@ -121,31 +123,52 @@ pub async fn build_state(
         None
     };
 
-    // Accounts, bots and alerts persist only when there is a database. Without
-    // one they live in memory, which means a restart signs everyone out and
-    // takes their strategies with it -- worth saying out loud rather than
-    // leaving to be discovered.
+    // Accounts, bots, alerts and crypto history persist only when there is a
+    // database. Without one they live in memory, which means a restart signs
+    // everyone out and takes the rest with it -- worth saying out loud rather
+    // than leaving to be discovered.
     #[allow(clippy::type_complexity)]
-    let (account_store, strategy_store, notification_store): (
+    let (account_store, strategy_store, notification_store, tax_store): (
         Arc<dyn AccountStore>,
         Arc<dyn StrategyStore>,
         Arc<dyn NotificationStore>,
+        Arc<dyn TaxStore>,
     ) = match database_pool.as_ref() {
         Some(pool) => (
             Arc::new(PostgresAccountStore::new(pool.clone())),
             Arc::new(PostgresStrategyStore::new(pool.clone())),
             Arc::new(PostgresNotificationStore::new(pool.clone())),
+            Arc::new(PostgresTaxStore::new(pool.clone())),
         ),
         None => {
             tracing::warn!(
-                "accounts, bots and alerts are stored in memory; a restart will sign every \
-                 user out and lose their strategies. Set ENABLE_DB_PERSISTENCE=true to keep them."
+                "accounts, bots, alerts and crypto history are stored in memory; a restart \
+                 will sign every user out and lose all of it. Set ENABLE_DB_PERSISTENCE=true \
+                 to keep them."
             );
             (
                 Arc::new(InMemoryAccountStore::new()),
                 Arc::new(InMemoryStrategyStore::new()),
                 Arc::new(InMemoryNotificationStore::new()),
+                Arc::new(InMemoryTaxStore::new()),
             )
+        }
+    };
+
+    // Wallet scanning needs an explorer key. Without one the endpoints report
+    // that plainly rather than failing with an authentication error the user
+    // cannot act on. CSV import is unaffected either way.
+    let chain_scanner: Option<Arc<dyn ChainScanner>> = match EtherscanScanner::from_env() {
+        Some(scanner) => {
+            tracing::info!(chains = ?scanner.chains(), "wallet scanning enabled");
+            Some(Arc::new(scanner))
+        }
+        None => {
+            tracing::info!(
+                "wallet scanning is off; set ETHERSCAN_API_KEY (or BSCSCAN_API_KEY, \
+                 BASESCAN_API_KEY, POLYGONSCAN_API_KEY) to enable it."
+            );
+            None
         }
     };
 
@@ -197,6 +220,8 @@ pub async fn build_state(
         strategy_store,
         notification_store,
         push,
+        tax_store,
+        chain_scanner,
     }))
 }
 

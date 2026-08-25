@@ -833,3 +833,101 @@ async fn deliver_push(
         }
     }
 }
+
+/// A price table covering the assets an account's history mentions.
+///
+/// Daily bars: minute data for every asset a user has ever touched, across
+/// several years, is a great deal of history to hold — and for a cost-basis
+/// figure the daily close is what most sources agree on anyway.
+///
+/// Requested in chunks because the provider caps a single request, and a
+/// crypto history commonly spans several years. `first` is the earliest
+/// transaction, so the span fetched is the span actually needed rather than a
+/// fixed window that would leave the oldest disposals unpriceable.
+///
+/// An asset the provider cannot resolve is logged and left out. The tax engine
+/// then reports it by name as unresolved, which is more useful than a table
+/// that silently contains a wrong number — but the log matters, because the
+/// difference between "no such pair" and "the request was malformed" is
+/// otherwise invisible.
+pub async fn crypto_price_table(
+    state: &AppState,
+    assets: &[aureon_tax::Asset],
+    base: &aureon_tax::Asset,
+    first: Option<chrono::DateTime<Utc>>,
+) -> aureon_tax::PriceTable {
+    use aureon_core::{AssetClass, InstrumentId};
+    use aureon_market::HistoricalBarsRequest;
+
+    /// The provider's per-request cap.
+    const CHUNK: i64 = 500;
+
+    let mut table =
+        aureon_tax::PriceTable::new("market-data").with_resolution(aureon_tax::Resolution::Daily);
+
+    let end = Utc::now();
+    // A day of headroom either side, so a transaction on the first or last day
+    // still has a close to match against.
+    let start = first
+        .map(|moment| moment - Duration::days(2))
+        .unwrap_or_else(|| end - Duration::days(CHUNK));
+
+    for asset in assets {
+        if asset == base {
+            continue;
+        }
+
+        let instrument = InstrumentId::new(
+            format!("{}{}", asset.as_str(), base.as_str()).as_str(),
+            AssetClass::Crypto,
+        );
+
+        let mut cursor = start;
+        let mut inserted = 0usize;
+
+        while cursor < end {
+            let window_end = (cursor + Duration::days(CHUNK)).min(end);
+            let request = HistoricalBarsRequest {
+                instrument: instrument.clone(),
+                timeframe: aureon_core::Timeframe::D1,
+                start: cursor,
+                end: window_end,
+                limit: Some(CHUNK as usize),
+            };
+
+            match load_candles(state, request).await {
+                Ok((_, candles)) => {
+                    for candle in candles {
+                        table.insert(
+                            asset,
+                            base,
+                            candle.timestamp,
+                            rust_decimal::Decimal::from_f64_retain(decimal_to_f64(&candle.close))
+                                .unwrap_or_default(),
+                        );
+                        inserted += 1;
+                    }
+                }
+                Err(error) => {
+                    tracing::debug!(
+                        asset = asset.as_str(),
+                        error = ?error,
+                        "no price history for this window"
+                    );
+                }
+            }
+
+            cursor = window_end;
+        }
+
+        if inserted == 0 {
+            tracing::info!(
+                asset = asset.as_str(),
+                pair = %instrument.symbol,
+                "no price history found; this asset will be reported as unresolved"
+            );
+        }
+    }
+
+    table
+}

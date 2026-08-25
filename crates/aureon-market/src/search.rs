@@ -194,12 +194,26 @@ pub fn provider_symbol_for(id: &InstrumentId) -> String {
     match id.asset_class {
         AssetClass::Crypto => {
             if symbol.contains('-') {
-                symbol
-            } else if let Some(base) = symbol.strip_suffix("USD") {
-                format!("{base}-USD")
-            } else {
-                symbol
+                return symbol;
             }
+            // Yahoo names crypto pairs `BASE-QUOTE`. Every fiat quote has to
+            // be split, not just USD: a JPY-denominated user asking for
+            // BTCJPY would otherwise get "symbol may be delisted", which is
+            // the primary audience for this platform.
+            //
+            // Longest first, so `USDT` is not mistaken for `USD` with a
+            // trailing T -- that would turn BTCUSDT into `BTCUS-DT`.
+            const FIAT_QUOTES: [&str; 9] = [
+                "USDT", "USDC", "JPY", "USD", "EUR", "GBP", "KRW", "AUD", "CAD",
+            ];
+            for quote in FIAT_QUOTES {
+                if let Some(base) = symbol.strip_suffix(quote) {
+                    if !base.is_empty() {
+                        return format!("{base}-{quote}");
+                    }
+                }
+            }
+            symbol
         }
         AssetClass::Forex => {
             if symbol.ends_with("=X") {
@@ -413,5 +427,53 @@ mod tests {
         let results = resolve_symbols(None, "トヨタ", 5).await;
         assert!(results.iter().any(|item| item.id.symbol == "7203"));
         assert_eq!(results[0].source, "catalog");
+    }
+}
+
+#[cfg(test)]
+mod crypto_pair_tests {
+    use super::provider_symbol_for;
+    use aureon_core::{AssetClass, InstrumentId};
+
+    fn crypto(symbol: &str) -> String {
+        provider_symbol_for(&InstrumentId::new(symbol, AssetClass::Crypto))
+    }
+
+    #[test]
+    fn a_dollar_pair_is_split() {
+        assert_eq!(crypto("BTCUSD"), "BTC-USD");
+    }
+
+    #[test]
+    fn a_yen_pair_is_split_too() {
+        // The case that was broken: a JPY-denominated user asking for BTCJPY
+        // got "symbol may be delisted", which is the primary audience here.
+        assert_eq!(crypto("BTCJPY"), "BTC-JPY");
+        assert_eq!(crypto("ETHJPY"), "ETH-JPY");
+    }
+
+    #[test]
+    fn a_stablecoin_quote_is_not_mistaken_for_its_prefix() {
+        // Matching "USD" first would turn BTCUSDT into `BTCUS-DT`, which is
+        // not a symbol anywhere.
+        assert_eq!(crypto("BTCUSDT"), "BTC-USDT");
+        assert_eq!(crypto("ETHUSDC"), "ETH-USDC");
+    }
+
+    #[test]
+    fn an_already_split_pair_is_left_alone() {
+        assert_eq!(crypto("BTC-USD"), "BTC-USD");
+    }
+
+    #[test]
+    fn a_bare_ticker_with_no_quote_passes_through() {
+        assert_eq!(crypto("BTC"), "BTC");
+    }
+
+    #[test]
+    fn a_quote_that_is_the_whole_symbol_is_not_split_into_nothing() {
+        // "JPY" alone must not become "-JPY".
+        assert_eq!(crypto("JPY"), "JPY");
+        assert_eq!(crypto("USD"), "USD");
     }
 }

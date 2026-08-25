@@ -8,6 +8,7 @@ build = "build.rs"
 [dependencies]
 aureon-account = { path = "../aureon-account" }
 aureon-strategy = { path = "../aureon-strategy" }
+aureon-tax = { path = "../aureon-tax" }
 aureon-core = { path = "../aureon-core" }
 aureon-market = { path = "../aureon-market" }
 aureon-paper-trading = { path = "../aureon-paper-trading" }
@@ -27,6 +28,7 @@ tracing-subscriber.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+rust_decimal_macros = "1.35"
 # Downloads and runs a real PostgreSQL for the integration tests. The account
 # store builds SQL as strings, so nothing but a live server can prove the
 # queries and migrations are correct.

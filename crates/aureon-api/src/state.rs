@@ -6,6 +6,7 @@ use aureon_news::LiveFeedClient;
 use aureon_notify::PushSender;
 use aureon_paper_trading::PaperAccount;
 use aureon_strategy::{FinancialGoal, StrategyStore};
+use aureon_tax::{ChainScanner, TaxStore};
 use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use std::{collections::HashMap, sync::Arc};
@@ -81,6 +82,11 @@ pub struct AppState {
     /// Web Push delivery, when a VAPID key is configured. `None` means alerts
     /// are recorded but not pushed — the inbox still works.
     pub push: Option<Arc<PushSender>>,
+    /// Crypto transaction history, cost-basis settings, and watched wallets.
+    pub tax: Arc<dyn TaxStore>,
+    /// Reads wallet history on-chain. `None` when no explorer key is
+    /// configured, which the API reports rather than failing on use.
+    pub chain_scanner: Option<Arc<dyn ChainScanner>>,
 }
 
 /// Everything `AppState::new` needs, grouped so the constructor does not take
@@ -107,6 +113,8 @@ pub struct AppStateConfig {
     /// Where alerts and push subscriptions live.
     pub notification_store: Arc<dyn NotificationStore>,
     pub push: Option<Arc<PushSender>>,
+    pub tax_store: Arc<dyn TaxStore>,
+    pub chain_scanner: Option<Arc<dyn ChainScanner>>,
 }
 
 impl AppState {
@@ -138,6 +146,8 @@ impl AppState {
             accounts: AccountService::new(config.account_store),
             notifications: config.notification_store,
             push: config.push,
+            tax: config.tax_store,
+            chain_scanner: config.chain_scanner,
         })
     }
 }

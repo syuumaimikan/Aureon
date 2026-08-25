@@ -16,6 +16,7 @@ pub mod plugins;
 pub mod search;
 pub mod strategies;
 pub mod stream;
+pub mod tax;
 pub mod trading;
 
 use crate::state::AppState;
@@ -156,6 +157,40 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
         .route("/api/v1/plugins/review", post(plugins::review_plugin))
         .route("/api/v1/plugins/export", post(plugins::export_plugin))
         .route("/api/v1/plugins/:id", delete(plugins::uninstall_plugin))
+        // Crypto tax: history, cost basis, portfolio, filing figures.
+        .route("/api/v1/crypto/transactions", get(tax::list_transactions))
+        .route("/api/v1/crypto/transactions", post(tax::save_transaction))
+        .route(
+            "/api/v1/crypto/transactions/:id",
+            delete(tax::delete_transaction),
+        )
+        .route("/api/v1/crypto/venues/:venue", delete(tax::delete_venue))
+        .route("/api/v1/crypto/import", post(tax::import_csv))
+        .route("/api/v1/crypto/formats", get(tax::list_formats))
+        .route("/api/v1/crypto/ledger", get(tax::get_ledger))
+        .route("/api/v1/crypto/report/:year", get(tax::get_report))
+        .route("/api/v1/crypto/report/:year/export", get(tax::export_year))
+        .route("/api/v1/crypto/portfolio", get(tax::get_portfolio))
+        .route("/api/v1/crypto/simulate", post(tax::simulate_trade))
+        .route("/api/v1/crypto/gain-cap", post(tax::gain_cap))
+        .route("/api/v1/crypto/settings", get(tax::get_settings))
+        .route("/api/v1/crypto/settings", put(tax::update_settings))
+        .route("/api/v1/crypto/prices", get(tax::list_manual_prices))
+        .route("/api/v1/crypto/prices", post(tax::set_manual_price))
+        .route(
+            "/api/v1/crypto/prices/:asset/:quote",
+            delete(tax::delete_manual_price),
+        )
+        .route("/api/v1/crypto/wallets", get(tax::list_wallets))
+        .route("/api/v1/crypto/wallets", post(tax::add_wallet))
+        .route(
+            "/api/v1/crypto/wallets/:chain/:address",
+            delete(tax::remove_wallet),
+        )
+        .route(
+            "/api/v1/crypto/wallets/:chain/:address/scan",
+            post(tax::scan_wallet),
+        )
         // Goals and projection
         .route(
             "/api/v1/portfolio/projection",
