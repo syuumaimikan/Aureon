@@ -1,8 +1,10 @@
 import React, { useState } from "react";
 
 import {
+  AUREON_AI_ID,
   endDemoSession,
   setDemoMode,
+  type AiSymbol,
   type DemoMode,
   type DemoProgress,
   type DemoSession,
@@ -25,6 +27,8 @@ export interface DemoStatusLabels {
   endRun: string;
   confirmEnd: string;
   switching: string;
+  aiTrades: string;
+  aiTradesHint: string;
 }
 
 interface Props {
@@ -33,6 +37,14 @@ interface Props {
   baseCurrency: string;
   locale: string;
   labels: DemoStatusLabels;
+  /**
+   * What the AI trades if auto mode is turned on with nothing chosen yet.
+   *
+   * The instrument on screen, because that is the one the user is looking at
+   * when they reach for the switch — and picking it for them beats refusing
+   * with a setup step they did not know existed.
+   */
+  currentInstrument: AiSymbol;
   onChanged: (response: DemoSessionResponse) => void;
 }
 
@@ -49,6 +61,7 @@ export const DemoStatusBar: React.FC<Props> = ({
   baseCurrency,
   locale,
   labels,
+  currentInstrument,
   onChanged,
 }) => {
   const [busy, setBusy] = useState(false);
@@ -71,7 +84,19 @@ export const DemoStatusBar: React.FC<Props> = ({
     setBusy(true);
     setError(null);
     try {
-      onChanged(await setDemoMode(mode, session.bot_ids));
+      // Turning auto on with nothing set up enrols the built-in AI on the
+      // instrument in view, rather than refusing with a step the user did
+      // not know was required.
+      const bots =
+        mode === "auto" && session.bot_ids.length === 0
+          ? [AUREON_AI_ID]
+          : session.bot_ids;
+      const symbols =
+        bots.includes(AUREON_AI_ID) && session.ai_symbols.length === 0
+          ? [currentInstrument]
+          : session.ai_symbols;
+
+      onChanged(await setDemoMode(mode, bots, symbols));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -135,6 +160,14 @@ export const DemoStatusBar: React.FC<Props> = ({
       >
         <span style={{ width: `${progress.progress * 100}%` }} />
       </div>
+
+      {session.mode === "auto" && session.bot_ids.includes(AUREON_AI_ID) && (
+        <p className="muted small">
+          {labels.aiTrades}:{" "}
+          {session.ai_symbols.map((entry) => entry.symbol).join(", ")} ·{" "}
+          {labels.aiTradesHint}
+        </p>
+      )}
 
       <div className="demo-status__controls">
         <div className="book-switch" role="group">

@@ -691,7 +691,9 @@
     "manualHint": "You place every order. Bots are still evaluated but nothing fills without a click.",
     "endRun": "End run",
     "confirmEnd": "End this run? The target is cleared and you will be asked to set a new one.",
-    "switching": "…"
+    "switching": "…",
+    "aiTrades": "The AI is trading",
+    "aiTradesHint": "It buys only when the model, the news and the trend agree, and the risk engine can still refuse an order."
   },
   "drawingTools": {
     "cursor": "Cursor (Esc)",

@@ -606,6 +606,11 @@ export const App: React.FC = () => {
             baseCurrency={demo.base_currency}
             locale={locale}
             labels={t.demoStatus}
+            currentInstrument={{
+              symbol: instrument.symbol,
+              asset_class: instrument.assetClass,
+              exchange: instrument.exchange,
+            }}
             onChanged={setDemo}
           />
         )}

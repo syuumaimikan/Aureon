@@ -235,7 +235,48 @@ pub fn ai_consensus() -> Strategy {
     }
 }
 
+/// The id reserved for the built-in AI trader.
+///
+/// Reserved rather than stored: auto mode has to work the moment a user turns
+/// it on, and requiring them to author a bot first makes "AI mode" a setting
+/// that does nothing until you have done the work it was supposed to save.
+/// Nothing is installed on the account, so there is nothing to break, nothing
+/// to migrate, and no copy that can drift from this one.
+pub const AUREON_AI_ID: &str = "aureon-ai";
+
+/// The strategy auto mode runs when the user has not written their own.
+///
+/// Deliberately cautious. It is trading unattended, on someone's behalf,
+/// against a target they set — so it wants agreement from the model, the
+/// news and the trend before it buys, sizes by risk rather than by cash, and
+/// keeps every guard on. A demo book is for learning whether this works, and
+/// a bot that trades constantly teaches mostly about spread.
+///
+/// `symbol` retargets it: one instance per instrument, so a decision about
+/// one never depends on a position in another.
+pub fn aureon_ai(symbol: &str, asset_class: &str, exchange: Option<&str>) -> Strategy {
+    let mut strategy = ai_consensus();
+    strategy.id = AUREON_AI_ID.to_string();
+    strategy.name = "Aureon AI".to_string();
+    strategy.description = "Buys when the model, the news and the trend agree, sizes by risk,                             and stands aside when the risk engine says so. Trades rarely by                             design."
+        .to_string();
+    strategy.instruments = vec![instrument(symbol, asset_class, exchange)];
+    // Daily, not hourly. Its deepest condition is a 50-bar average, and an
+    // intraday series for an equity does not reach back 50 bars -- the rule
+    // could never fire, so the AI would run every cycle and do nothing
+    // forever while reporting itself as active. Daily also suits a strategy
+    // whose whole design is to trade rarely.
+    strategy.timeframe = Timeframe::D1;
+    // Enabled, unlike the presets, which are templates a user copies. This one
+    // is what runs.
+    strategy.enabled = true;
+    strategy
+}
+
 /// Every shipped preset.
+///
+/// The built-in AI is not among them: presets are templates to copy and edit,
+/// and this one is not editable — it is what auto mode runs.
 pub fn all() -> Vec<Strategy> {
     vec![momentum_breakout(), dip_buyer(), ai_consensus()]
 }
@@ -323,5 +364,58 @@ mod tests {
         };
         let json = serde_json::to_string(&condition).unwrap();
         assert_eq!(serde_json::from_str::<Condition>(&json).unwrap(), condition);
+    }
+}
+
+#[cfg(test)]
+mod built_in_ai_tests {
+    use super::*;
+
+    #[test]
+    fn the_built_in_ai_is_given_enough_history_for_its_own_rules() {
+        // Found in production logs: it inherited an hourly timeframe while
+        // asking for a 50-bar average, and an intraday equity series does not
+        // reach back that far. It ran every cycle and did nothing, for ever,
+        // while reporting itself as active.
+        let strategy = aureon_ai("7203", "stock", Some("TSE"));
+        assert_eq!(strategy.timeframe, Timeframe::D1);
+    }
+
+    #[test]
+    fn the_built_in_ai_is_enabled_and_the_presets_are_not() {
+        // Presets are templates a user copies and switches on deliberately.
+        // The built-in one is what auto mode actually runs.
+        assert!(aureon_ai("AAPL", "stock", Some("NASDAQ")).enabled);
+        for preset in all() {
+            assert!(!preset.enabled, "{} shipped enabled", preset.id);
+        }
+    }
+
+    #[test]
+    fn the_built_in_ai_keeps_the_risk_engine_on() {
+        // It trades unattended. The guard is not the user's to remove here.
+        let strategy = aureon_ai("AAPL", "stock", Some("NASDAQ"));
+        assert!(strategy.guards.respect_risk_engine);
+        assert!(strategy.guards.stop_loss_pct.is_some());
+        assert!(strategy.guards.max_daily_loss_fraction.is_some());
+    }
+
+    #[test]
+    fn retargeting_replaces_the_instrument_rather_than_adding_to_it() {
+        // One instance per instrument, so a decision about one never depends
+        // on a position in another.
+        let strategy = aureon_ai("7203", "stock", Some("TSE"));
+        assert_eq!(strategy.instruments.len(), 1);
+        assert_eq!(strategy.instruments[0].symbol, "7203");
+        assert_eq!(strategy.instruments[0].exchange.as_deref(), Some("TSE"));
+    }
+
+    #[test]
+    fn the_built_in_ai_has_the_reserved_id() {
+        assert_eq!(aureon_ai("AAPL", "stock", None).id, AUREON_AI_ID);
+        // And no preset may claim it, or one would shadow the other.
+        for preset in all() {
+            assert_ne!(preset.id, AUREON_AI_ID);
+        }
     }
 }

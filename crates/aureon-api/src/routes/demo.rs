@@ -10,7 +10,8 @@
 
 use std::sync::Arc;
 
-use aureon_strategy::session::{DemoMode, DemoProgress, DemoSession};
+use aureon_strategy::presets::AUREON_AI_ID;
+use aureon_strategy::session::{AiSymbol, DemoMode, DemoProgress, DemoSession};
 use axum::{extract::State, Json};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -74,6 +75,9 @@ pub struct StartSessionRequest {
     pub mode: DemoMode,
     #[serde(default)]
     pub bot_ids: Vec<String>,
+    /// Instruments the built-in AI may trade, when it is one of the runners.
+    #[serde(default)]
+    pub ai_symbols: Vec<AiSymbol>,
     /// Reset the book to its starting balance as part of starting the run.
     ///
     /// Defaults to true: a new target measured against a book carrying an old
@@ -119,6 +123,7 @@ pub async fn start_session(
         starting_equity: account.total_equity,
         started_at: Utc::now(),
         bot_ids: request.bot_ids,
+        ai_symbols: request.ai_symbols,
     };
 
     state
@@ -136,6 +141,9 @@ pub struct ModeRequest {
     /// run is refused rather than accepted and left idle.
     #[serde(default)]
     pub bot_ids: Option<Vec<String>>,
+    /// Replaces what the built-in AI trades, when given.
+    #[serde(default)]
+    pub ai_symbols: Option<Vec<AiSymbol>>,
 }
 
 /// Switch between manual and auto. Allowed at any time, by design.
@@ -159,6 +167,9 @@ pub async fn set_mode(
     if let Some(bot_ids) = request.bot_ids {
         session.bot_ids = bot_ids;
     }
+    if let Some(ai_symbols) = request.ai_symbols {
+        session.ai_symbols = ai_symbols;
+    }
 
     // Refused rather than silently idling. "Auto mode is on and nothing is
     // happening" is a far worse thing for a user to be looking at than an
@@ -175,6 +186,22 @@ pub async fn set_mode(
         // screen would say auto mode is running while nothing ever fills.
         let mut runnable = 0;
         for bot_id in &session.bot_ids {
+            // The built-in AI is not stored on the account -- it is what auto
+            // mode runs when the user has not written their own -- so it is
+            // checked against what it was given to trade rather than against
+            // the strategy table.
+            if bot_id == AUREON_AI_ID {
+                if session.ai_symbols.is_empty() {
+                    return Err(ApiError::BadRequest(
+                        "the AI needs at least one instrument to trade. \
+                         Choose what it should work on first."
+                            .to_string(),
+                    ));
+                }
+                runnable += session.ai_symbols.len();
+                continue;
+            }
+
             match state.strategies.get_strategy(caller.id(), bot_id).await? {
                 Some(strategy) if strategy.enabled => runnable += 1,
                 Some(_) => {

@@ -13,7 +13,7 @@
 use async_trait::async_trait;
 use aureon_strategy::{
     plugin::{InstallPlan, InstalledPlugin, PluginManifest},
-    session::{DemoMode, DemoSession},
+    session::{AiSymbol, DemoMode, DemoSession},
     store::{installed_record, Result, StoreError, StrategyStore},
     Strategy,
 };
@@ -221,7 +221,7 @@ impl StrategyStore for PostgresStrategyStore {
 
     async fn demo_session(&self, account_id: Uuid) -> Result<Option<DemoSession>> {
         let Some(row) = sqlx::query(
-            "SELECT target_amount, target_date, mode, starting_equity, bot_ids, started_at              FROM account_demo_sessions WHERE account_id = $1",
+            "SELECT target_amount, target_date, mode, starting_equity, bot_ids, ai_symbols, started_at              FROM account_demo_sessions WHERE account_id = $1",
         )
         .bind(account_id)
         .fetch_optional(&self.pool)
@@ -247,12 +247,13 @@ impl StrategyStore for PostgresStrategyStore {
             starting_equity: row.get("starting_equity"),
             started_at: row.get("started_at"),
             bot_ids: row.get::<Json<Vec<String>>, _>("bot_ids").0,
+            ai_symbols: row.get::<Json<Vec<AiSymbol>>, _>("ai_symbols").0,
         }))
     }
 
     async fn save_demo_session(&self, account_id: Uuid, session: &DemoSession) -> Result<()> {
         sqlx::query(
-            "INSERT INTO account_demo_sessions              (account_id, target_amount, target_date, mode, starting_equity, bot_ids,               started_at, updated_at)              VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())              ON CONFLICT (account_id) DO UPDATE SET                target_amount = EXCLUDED.target_amount,                target_date = EXCLUDED.target_date,                mode = EXCLUDED.mode,                starting_equity = EXCLUDED.starting_equity,                bot_ids = EXCLUDED.bot_ids,                started_at = EXCLUDED.started_at,                updated_at = NOW()",
+            "INSERT INTO account_demo_sessions              (account_id, target_amount, target_date, mode, starting_equity, bot_ids,               ai_symbols, started_at, updated_at)              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())              ON CONFLICT (account_id) DO UPDATE SET                target_amount = EXCLUDED.target_amount,                target_date = EXCLUDED.target_date,                mode = EXCLUDED.mode,                starting_equity = EXCLUDED.starting_equity,                bot_ids = EXCLUDED.bot_ids,                ai_symbols = EXCLUDED.ai_symbols,                started_at = EXCLUDED.started_at,                updated_at = NOW()",
         )
         .bind(account_id)
         .bind(session.target_amount)
@@ -260,6 +261,7 @@ impl StrategyStore for PostgresStrategyStore {
         .bind(session.mode.as_str())
         .bind(session.starting_equity)
         .bind(Json(&session.bot_ids))
+        .bind(Json(&session.ai_symbols))
         .bind(session.started_at)
         .execute(&self.pool)
         .await
@@ -280,7 +282,7 @@ impl StrategyStore for PostgresStrategyStore {
         // Filtered in the query, not afterwards: a manual run must never
         // reach a code path that could place an order.
         let rows = sqlx::query(
-            "SELECT account_id, target_amount, target_date, starting_equity, bot_ids,                     started_at              FROM account_demo_sessions WHERE mode = 'auto'",
+            "SELECT account_id, target_amount, target_date, starting_equity, bot_ids,                     ai_symbols, started_at              FROM account_demo_sessions WHERE mode = 'auto'",
         )
         .fetch_all(&self.pool)
         .await
@@ -298,6 +300,7 @@ impl StrategyStore for PostgresStrategyStore {
                         starting_equity: row.get("starting_equity"),
                         started_at: row.get("started_at"),
                         bot_ids: row.get::<Json<Vec<String>>, _>("bot_ids").0,
+                        ai_symbols: row.get::<Json<Vec<AiSymbol>>, _>("ai_symbols").0,
                     },
                 )
             })

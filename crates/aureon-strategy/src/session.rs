@@ -76,6 +76,28 @@ pub struct DemoSession {
     /// nothing to do — reported rather than silently idling.
     #[serde(default)]
     pub bot_ids: Vec<String>,
+    /// Instruments the built-in AI trades, when it is one of the runners.
+    ///
+    /// Stored here rather than read from the watchlist: a watchlist is a list
+    /// of things to look at, and this is a list of things to trade against a
+    /// target. Conflating them would mean adding a symbol to a watchlist
+    /// quietly enrolled it for trading.
+    #[serde(default)]
+    pub ai_symbols: Vec<AiSymbol>,
+}
+
+/// One instrument the built-in AI is allowed to trade.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AiSymbol {
+    pub symbol: String,
+    #[serde(default = "default_asset_class")]
+    pub asset_class: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exchange: Option<String>,
+}
+
+fn default_asset_class() -> String {
+    "stock".to_string()
 }
 
 /// How a run is going.
@@ -120,6 +142,7 @@ impl DemoSession {
             starting_equity,
             started_at: Utc::now(),
             bot_ids: Vec::new(),
+            ai_symbols: Vec::new(),
         })
     }
 
@@ -234,6 +257,7 @@ mod tests {
             starting_equity: 1_000_000.0,
             started_at: Utc::now(),
             bot_ids: Vec::new(),
+            ai_symbols: Vec::new(),
         }
     }
 

@@ -23,6 +23,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use aureon_paper_trading::{OrderRequest, OrderSource, PaperTradingEngine};
+use aureon_strategy::presets::AUREON_AI_ID;
 use aureon_strategy::session::DemoSession;
 use uuid::Uuid;
 
@@ -45,6 +46,10 @@ pub struct CycleReport {
     pub sessions: usize,
     pub evaluated: usize,
     pub filled: usize,
+    /// Evaluations that produced no order at all — no signal, a shut market,
+    /// or a guard. Distinct from a veto, which is the risk engine refusing an
+    /// order that *was* produced.
+    pub idle: usize,
     /// Decisions the risk engine refused. Counted separately from "no signal"
     /// because they mean different things: one is the market being quiet, the
     /// other is the safety net doing its job.
@@ -83,6 +88,7 @@ pub fn spawn(state: Arc<AppState>, interval_seconds: u64) {
                         sessions = report.sessions,
                         evaluated = report.evaluated,
                         filled = report.filled,
+                        idle = report.idle,
                         vetoed = report.vetoed,
                         errors = report.errors,
                         "auto trading cycle"
@@ -123,7 +129,26 @@ async fn run_session(
 ) -> Result<(), crate::error::ApiError> {
     let book = account_id.to_string();
 
+    // The built-in AI expands to one strategy per instrument it was given, so
+    // a decision about one never depends on a position in another. Everything
+    // else is a stored bot.
+    let mut runners: Vec<(String, aureon_strategy::Strategy)> = Vec::new();
+
     for bot_id in &session.bot_ids {
+        if bot_id == AUREON_AI_ID {
+            for target in &session.ai_symbols {
+                runners.push((
+                    format!("{AUREON_AI_ID}:{}", target.symbol),
+                    aureon_strategy::presets::aureon_ai(
+                        &target.symbol,
+                        &target.asset_class,
+                        target.exchange.as_deref(),
+                    ),
+                ));
+            }
+            continue;
+        }
+
         let Some(strategy) = state.strategies.get_strategy(account_id, bot_id).await? else {
             // Deleted since the session named it. Not an error worth failing
             // the pass over.
@@ -132,6 +157,11 @@ async fn run_session(
         if !strategy.enabled {
             continue;
         }
+        runners.push((bot_id.clone(), strategy));
+    }
+
+    for (bot_id, strategy) in runners {
+        let bot_id = bot_id.as_str();
 
         let evaluation = match evaluate_inner(state, &strategy, None, &book).await {
             Ok(evaluation) => evaluation,
@@ -144,6 +174,20 @@ async fn run_session(
         report.evaluated += 1;
 
         let Some(intent) = evaluation.decision.order else {
+            // Logged with its reason. "The AI is on and nothing is happening"
+            // is a state a user will sit and watch, and the difference
+            // between "no signal today", "the market is shut" and "a guard
+            // stopped it" is the whole of what they want to know.
+            tracing::debug!(
+                %bot_id,
+                blocked_by = ?evaluation.decision.blocked_by,
+                // The engine's own trace of what it checked and why it
+                // stopped, so the log answers "why not" rather than only
+                // recording that nothing happened.
+                why = ?evaluation.decision.explanation,
+                "no order this cycle"
+            );
+            report.idle += 1;
             continue;
         };
 
@@ -241,13 +285,18 @@ mod tests {
         // second entirely.
         let report = CycleReport {
             sessions: 1,
-            evaluated: 3,
+            evaluated: 4,
             filled: 1,
+            idle: 1,
             vetoed: 2,
             errors: 0,
         };
         assert_ne!(report.vetoed, 0);
-        assert_eq!(report.evaluated, report.filled + report.vetoed);
+        assert_eq!(
+            report.evaluated,
+            report.filled + report.vetoed + report.idle,
+            "every evaluation must land in exactly one bucket"
+        );
     }
 
     #[test]

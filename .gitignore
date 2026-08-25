@@ -1,5 +1,9 @@
 /target
-Cargo.lock
+# Cargo.lock is committed on purpose. This workspace ships binaries
+# (aureon-api, aureon-cli, aureon-mcp, the desktop shell), and for a
+# binary the lockfile is what makes a build reproducible -- CI runs
+# `--locked` so a dependency cannot change under a release without
+# someone choosing it. Ignoring it made that check impossible to run.
 **/*.rs.bk
 node_modules
 dist

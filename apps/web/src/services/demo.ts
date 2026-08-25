@@ -32,6 +32,21 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export type DemoMode = "manual" | "auto";
 
+/**
+ * The id reserved for the built-in AI trader.
+ *
+ * Not a stored bot: auto mode has to work the moment it is turned on, and
+ * requiring a hand-written bot first would make "AI mode" a setting that
+ * does nothing until you have done the work it was meant to save.
+ */
+export const AUREON_AI_ID = "aureon-ai";
+
+export interface AiSymbol {
+  symbol: string;
+  asset_class: string;
+  exchange?: string | null;
+}
+
 export interface DemoSession {
   target_amount: number;
   target_date: string;
@@ -40,6 +55,8 @@ export interface DemoSession {
   starting_equity: number;
   started_at: string;
   bot_ids: string[];
+  /** What the built-in AI is allowed to trade. */
+  ai_symbols: AiSymbol[];
 }
 
 export interface DemoProgress {
@@ -89,10 +106,15 @@ export function startDemoSession(input: {
 export function setDemoMode(
   mode: DemoMode,
   botIds?: string[],
+  aiSymbols?: AiSymbol[],
 ): Promise<DemoSessionResponse> {
   return request<DemoSessionResponse>("/api/v1/demo/mode", {
     method: "PUT",
-    body: JSON.stringify({ mode, bot_ids: botIds }),
+    body: JSON.stringify({
+      mode,
+      bot_ids: botIds,
+      ai_symbols: aiSymbols,
+    }),
   });
 }
 
