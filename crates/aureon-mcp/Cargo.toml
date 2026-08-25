@@ -1,0 +1,18 @@
+[package]
+name = "aureon-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "aureon-mcp"
+path = "src/main.rs"
+
+[dependencies]
+# Same posture as the CLI: a client, not a second implementation. Every figure
+# an assistant sees comes from the running server.
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-std", "io-util"] }
+tracing.workspace = true
