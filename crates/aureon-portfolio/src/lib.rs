@@ -55,6 +55,23 @@ pub struct EnsembleDecision {
 
 pub struct PortfolioEngine;
 
+/// What to do when risk has permitted a trade.
+///
+/// Permitted is not the same as worth doing. Position sizing clamps at zero,
+/// and calling a position of zero an entry told every caller a trade had
+/// happened -- a backtest counted it in the win-rate denominator and in
+/// profit factor, so a run that moved no money still reported trades.
+///
+/// Seen on live data: mean reversion on BTCUSD daily reported one trade and
+/// exactly 0.00% return across ten months.
+fn permitted_action(max_position_fraction: f64) -> SuggestedAction {
+    if max_position_fraction > 0.0 {
+        SuggestedAction::EnterLong
+    } else {
+        SuggestedAction::NoTrade
+    }
+}
+
 impl PortfolioEngine {
     pub fn build_decision(input: PredictionInput) -> SignalDecision {
         Self::build_ensemble_decision(input).decision
@@ -92,7 +109,7 @@ impl PortfolioEngine {
             AllocationPlan {
                 target_cash_fraction: 1.0 - risk.max_position_fraction,
                 target_position_fraction: risk.max_position_fraction,
-                suggested_action: SuggestedAction::EnterLong,
+                suggested_action: permitted_action(risk.max_position_fraction),
                 rationale: format!(
                     "{} regime with confidence {:.2} and expected return {}",
                     regime_name(regime.label),
@@ -150,7 +167,7 @@ impl PortfolioEngine {
             AllocationPlan {
                 target_cash_fraction: 1.0 - risk.max_position_fraction,
                 target_position_fraction: risk.max_position_fraction,
-                suggested_action: SuggestedAction::EnterLong,
+                suggested_action: permitted_action(risk.max_position_fraction),
                 rationale: format!(
                     "{} regime with confidence {:.2} and expected return {}",
                     regime_name(regime.label),
@@ -305,4 +322,17 @@ fn explain(
     );
 
     DecisionExplanation { summary, why }
+}
+
+#[cfg(test)]
+mod allocation_tests {
+    use super::*;
+
+    #[test]
+    fn a_position_of_zero_is_not_an_entry() {
+        // Risk can permit a trade and still size it at zero. Calling that an
+        // entry made every caller believe a trade had happened.
+        assert_eq!(permitted_action(0.0), SuggestedAction::NoTrade);
+        assert_eq!(permitted_action(0.2), SuggestedAction::EnterLong);
+    }
 }

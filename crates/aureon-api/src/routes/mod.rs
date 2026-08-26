@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod analysis;
+pub mod arena;
 pub mod backtest;
 pub mod calendar;
 pub mod dashboard;
@@ -73,6 +74,7 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
         // Dashboard
         .route("/api/v1/dashboard/outlook", get(dashboard::get_outlook))
         // Backtesting
+        .route("/api/v1/arena", get(arena::run_arena))
         .route("/api/v1/backtests/run", post(backtest::run_backtest))
         .route("/api/v1/backtests/preview", get(backtest::preview_backtest))
         .route(

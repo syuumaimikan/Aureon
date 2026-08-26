@@ -1,3 +1,8 @@
+pub mod arena;
+
+#[cfg(test)]
+mod arena_tests;
+
 use aureon_broker::{round_trip_cost_fraction, ExecutionAssumptions};
 use aureon_core::{decimal_to_f64, Candle, InstrumentId, SignalDirection};
 use aureon_portfolio::{PortfolioEngine, SignalDecision, SuggestedAction};
@@ -11,6 +16,15 @@ pub struct BacktestTrade {
     pub entry_price: f64,
     pub exit_price: f64,
     pub return_pct: f64,
+    /// Equity after this trade, on a book that started at 1.0.
+    ///
+    /// Recorded here rather than derived later. `return_pct` is the return on
+    /// the *instrument*; equity moves by that scaled by how much of the book
+    /// the position took, and that fraction is not otherwise kept. Rebuilding
+    /// a curve from `return_pct` alone silently assumes full allocation and
+    /// produces a final figure that disagrees with `total_return`.
+    #[serde(default)]
+    pub equity_after: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -216,6 +230,7 @@ impl BacktestEngine {
                     entry_price: entry,
                     exit_price: exit,
                     return_pct: net_return,
+                    equity_after: equity,
                 });
             }
         }
