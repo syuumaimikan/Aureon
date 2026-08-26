@@ -429,6 +429,37 @@ export interface BacktestResponse {
   result: BacktestResult;
 }
 
+export interface ArenaEquityPoint {
+  timestamp: string;
+  equity: number;
+}
+
+export interface ArenaEntry {
+  key: string;
+  display_name: string;
+  rank: number;
+  final_equity: number;
+  total_return: number;
+  max_drawdown: number;
+  trades: number;
+  win_rate: number;
+  sharpe_ratio: number;
+  is_benchmark: boolean;
+  equity_curve: ArenaEquityPoint[];
+}
+
+export interface ArenaResponse {
+  source: string;
+  symbol: string;
+  starting_capital: number;
+  started_at: string;
+  ended_at: string;
+  candle_count: number;
+  horizon_minutes: number;
+  entries: ArenaEntry[];
+  any_model_beat_holding: boolean;
+}
+
 export interface OrderResult {
   status: string;
   mode: TradingMode;
@@ -615,6 +646,26 @@ export function fetchModels(
   timeframe?: string,
 ): Promise<ModelsResponse> {
   return request(`/api/v1/predictions/models?${query({ symbol, timeframe })}`);
+}
+
+export function fetchArena(params: {
+  symbol: string;
+  assetClass: AssetClass;
+  exchange?: string | null;
+  timeframe: Timeframe;
+  limit?: number;
+  startingCapital?: number;
+}): Promise<ArenaResponse> {
+  return request(
+    `/api/v1/arena?${query({
+      symbol: params.symbol,
+      asset_class: params.assetClass,
+      exchange: params.exchange ?? undefined,
+      timeframe: params.timeframe,
+      limit: params.limit ?? 300,
+      starting_capital: params.startingCapital,
+    })}`,
+  );
 }
 
 export function fetchBacktest(params: {

@@ -126,6 +126,25 @@
     "verdictGood": "This model was profitable over the tested period, after costs.",
     "verdictBad": "This model lost money over the tested period, after costs."
   },
+  "arena": {
+    "title": "Arena",
+    "run": "Run contest",
+    "running": "Running…",
+    "hint": "Every model trades the same bars from the same stake, with the same fees and slippage. Buy-and-hold competes too. Past results do not predict future returns.",
+    "contestant": "Contestant",
+    "final": "Finished with",
+    "return": "Return",
+    "maxDrawdown": "Max drawdown",
+    "trades": "Trades",
+    "winRate": "Win rate",
+    "holding": "Buy and hold",
+    "curves": "Balance over the contest",
+    "period": "Period",
+    "stake": "Stake",
+    "beatHolding": "At least one model finished ahead of simply holding.",
+    "noneBeatHolding": "No model beat simply holding this instrument over this period.",
+    "empty": "Run a contest to see how the models compare."
+  },
   "serverSetup": {
     "title": "Connect to Aureon",
     "intro": "This app talks to an Aureon server. Enter the address of the machine running it.",

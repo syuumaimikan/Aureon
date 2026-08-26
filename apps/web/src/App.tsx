@@ -13,6 +13,7 @@ import {
   type DemoSessionResponse,
 } from "./services/demo";
 import { AiInsightPanel } from "./components/workspace/AiInsightPanel";
+import { ArenaPanel } from "./components/workspace/ArenaPanel";
 import { BacktestPanel } from "./components/workspace/BacktestPanel";
 import { BotPanel } from "./components/workspace/BotPanel";
 import { BotBuilder } from "./components/workspace/BotBuilder";
@@ -855,6 +856,12 @@ export const App: React.FC = () => {
                 timeframe={timeframe}
                 model={model}
                 labels={t.backtest}
+              />
+              <ArenaPanel
+                instrument={instrument}
+                timeframe={timeframe}
+                locale={locale}
+                labels={t.arena}
               />
             </div>
 

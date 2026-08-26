@@ -2778,3 +2778,25 @@ a.wire-item__headline:hover {
 .chart-heading h4 {
   margin: 0;
 }
+
+/* ------------------------------------------------------------------ arena */
+
+/* The colour key tying each row to its line in the chart below. Without it a
+   six-line chart is unreadable: the legend names the series but nothing
+   connects a name to the row that reports its numbers. */
+.arena-panel .swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 7px;
+  vertical-align: baseline;
+  flex: none;
+}
+
+/* Buy-and-hold competes on the same terms as the models, so it is not styled
+   as a separate thing -- only marked enough that a reader can tell which row
+   is the one that never traded. */
+.arena-panel .benchmark-row td {
+  font-style: italic;
+}
