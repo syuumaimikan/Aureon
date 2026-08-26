@@ -2701,3 +2701,80 @@ a.wire-item__headline:hover {
 .wire-item__headline--button:hover {
   text-decoration: underline;
 }
+
+/* ------------------------------------------------------------ line chart */
+
+.line-chart__svg {
+  width: 100%;
+  display: block;
+  color: var(--text-muted);
+  cursor: crosshair;
+}
+
+.line-chart__footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: 11px;
+}
+
+.line-chart__legend {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.line-chart__swatch {
+  display: inline-block;
+  width: 8px;
+  height: 2px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.line-chart__swatch--dashed {
+  background: repeating-linear-gradient(
+    to right,
+    currentColor 0 3px,
+    transparent 3px 5px
+  );
+}
+
+/* ------------------------------------------------------------- bar chart */
+
+.bar-chart__svg {
+  width: 100%;
+  display: block;
+  color: var(--text-muted);
+}
+
+.bar-chart__axis {
+  display: flex;
+  margin-top: 3px;
+}
+
+.bar-chart__tick {
+  flex: 1;
+  text-align: center;
+  font-size: 10px;
+  color: var(--text-muted);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.chart-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.chart-heading h4 {
+  margin: 0;
+}

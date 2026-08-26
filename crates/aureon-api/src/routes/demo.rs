@@ -10,6 +10,7 @@
 
 use std::sync::Arc;
 
+use aureon_strategy::execution::ExecutionMode;
 use aureon_strategy::presets::AUREON_AI_ID;
 use aureon_strategy::session::{AiSymbol, DemoMode, DemoProgress, DemoSession};
 use axum::{extract::State, Json};
@@ -78,6 +79,11 @@ pub struct StartSessionRequest {
     /// Instruments the built-in AI may trade, when it is one of the runners.
     #[serde(default)]
     pub ai_symbols: Vec<AiSymbol>,
+    /// How realistically orders should fill.
+    #[serde(default)]
+    pub execution: ExecutionMode,
+    #[serde(default = "default_latency")]
+    pub execution_latency_seconds: i64,
     /// Reset the book to its starting balance as part of starting the run.
     ///
     /// Defaults to true: a new target measured against a book carrying an old
@@ -89,6 +95,10 @@ pub struct StartSessionRequest {
 
 fn default_reset() -> bool {
     true
+}
+
+fn default_latency() -> i64 {
+    aureon_strategy::execution::DEFAULT_LATENCY_SECONDS
 }
 
 pub async fn start_session(
@@ -124,6 +134,8 @@ pub async fn start_session(
         started_at: Utc::now(),
         bot_ids: request.bot_ids,
         ai_symbols: request.ai_symbols,
+        execution: request.execution,
+        execution_latency_seconds: request.execution_latency_seconds,
     };
 
     state
@@ -144,6 +156,11 @@ pub struct ModeRequest {
     /// Replaces what the built-in AI trades, when given.
     #[serde(default)]
     pub ai_symbols: Option<Vec<AiSymbol>>,
+    /// Switchable at any time, like the manual/auto choice it sits beside.
+    #[serde(default)]
+    pub execution: Option<ExecutionMode>,
+    #[serde(default)]
+    pub execution_latency_seconds: Option<i64>,
 }
 
 /// Switch between manual and auto. Allowed at any time, by design.
@@ -169,6 +186,13 @@ pub async fn set_mode(
     }
     if let Some(ai_symbols) = request.ai_symbols {
         session.ai_symbols = ai_symbols;
+    }
+    if let Some(execution) = request.execution {
+        session.execution = execution;
+    }
+    if let Some(latency) = request.execution_latency_seconds {
+        session.execution_latency_seconds =
+            latency.clamp(1, aureon_strategy::execution::MAX_LATENCY_SECONDS);
     }
 
     // Refused rather than silently idling. "Auto mode is on and nothing is

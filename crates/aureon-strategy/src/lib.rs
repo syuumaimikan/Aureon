@@ -22,6 +22,7 @@
 //! That matters most for strategies a user downloaded rather than authored.
 
 pub mod engine;
+pub mod execution;
 pub mod goal;
 pub mod indicator;
 pub mod plugin;

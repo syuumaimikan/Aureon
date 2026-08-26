@@ -6,7 +6,7 @@
 //! every tick. Quotes come from the same cached loader the REST routes use, so
 //! a busy watchlist does not multiply upstream requests.
 
-use std::{sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use aureon_core::{decimal_to_f64, AssetClass, InstrumentId};
 use axum::{
@@ -16,9 +16,17 @@ use axum::{
     },
     response::IntoResponse,
 };
+use chrono::{DateTime, Utc};
 use futures_util::{sink::SinkExt, stream::StreamExt};
 use serde::{Deserialize, Serialize};
 use tokio::time::interval;
+
+/// How often a crypto quote is pushed.
+///
+/// Crypto never closes and moves within a second, so it gets its own cadence
+/// rather than sharing the interval set for instruments whose tape is slower
+/// -- or whose exchange is shut.
+const CRYPTO_TICK_SECONDS: i64 = 1;
 
 use crate::{
     error::ApiError,
@@ -114,7 +122,14 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, query: StreamQue
         })))
         .await;
 
-    let mut ticker = interval(Duration::from_secs(state.stream_interval_seconds.max(1)));
+    // The loop ticks every second and each symbol is polled on its own
+    // cadence, rather than every symbol sharing one slow interval. Crypto
+    // moves visibly within a second and a five-second tick makes a live chart
+    // look frozen; an equity on a closed venue gains nothing from being
+    // refetched that often and costs an upstream request each time.
+    let mut ticker = interval(Duration::from_secs(1));
+    let slow = state.stream_interval_seconds.max(1) as i64;
+    let mut last_sent: HashMap<String, DateTime<Utc>> = HashMap::new();
 
     loop {
         tokio::select! {
@@ -123,10 +138,27 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, query: StreamQue
                     continue;
                 }
 
+                let now = Utc::now();
                 let mut quotes = Vec::with_capacity(subscriptions.len());
+
                 for instrument in &subscriptions {
+                    let cadence = if matches!(instrument.asset_class, AssetClass::Crypto) {
+                        CRYPTO_TICK_SECONDS
+                    } else {
+                        slow
+                    };
+
+                    let due = last_sent
+                        .get(&instrument.symbol)
+                        .map(|sent| (now - *sent).num_seconds() >= cadence)
+                        .unwrap_or(true);
+                    if !due {
+                        continue;
+                    }
+
                     // A single failing symbol must not stall the whole batch.
                     if let Ok((source, quote)) = load_quote(&state, instrument.clone()).await {
+                        last_sent.insert(instrument.symbol.clone(), now);
                         quotes.push(QuoteTick {
                             symbol: instrument.symbol.clone(),
                             asset_class: instrument.asset_class.to_string(),
@@ -138,6 +170,12 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, query: StreamQue
                             timestamp: quote.timestamp,
                         });
                     }
+                }
+
+                // Nothing was due this second. Sending an empty batch would
+                // make every client re-render for no reason.
+                if quotes.is_empty() {
+                    continue;
                 }
 
                 if sender

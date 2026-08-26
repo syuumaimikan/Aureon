@@ -96,6 +96,24 @@ pub async fn load_active_instruments(
 
 const CANDLE_CACHE_TTL_SECONDS: i64 = 15;
 const QUOTE_CACHE_TTL_SECONDS: i64 = 5;
+
+/// How long a crypto quote is cached.
+///
+/// Crypto trades continuously and moves visibly within a second, so a
+/// five-second cache makes a live chart look frozen — the number simply does
+/// not change between four consecutive reads. An equity quote from a venue
+/// that is closed, or that updates on a slower tape, gains nothing from being
+/// refetched that often and costs an upstream request each time.
+const CRYPTO_QUOTE_CACHE_TTL_SECONDS: i64 = 1;
+
+/// How long a quote for this instrument stays fresh.
+fn quote_cache_ttl(instrument: &InstrumentId) -> i64 {
+    if matches!(instrument.asset_class, AssetClass::Crypto) {
+        CRYPTO_QUOTE_CACHE_TTL_SECONDS
+    } else {
+        QUOTE_CACHE_TTL_SECONDS
+    }
+}
 /// News changes on the order of minutes and the upstream feeds rate-limit, so
 /// briefings are cached far longer than prices.
 const NEWS_CACHE_TTL_SECONDS: i64 = 180;
@@ -188,7 +206,7 @@ pub async fn load_quote(
     {
         let cache = state.quote_cache.lock().await;
         if let Some(entry) = cache.get(&cache_key) {
-            if (Utc::now() - entry.fetched_at).num_seconds() <= QUOTE_CACHE_TTL_SECONDS {
+            if (Utc::now() - entry.fetched_at).num_seconds() <= quote_cache_ttl(&instrument) {
                 return Ok((entry.source.clone(), entry.quote.clone()));
             }
         }

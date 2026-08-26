@@ -84,6 +84,16 @@ pub struct DemoSession {
     /// quietly enrolled it for trading.
     #[serde(default)]
     pub ai_symbols: Vec<AiSymbol>,
+    /// How realistically orders fill. See [`crate::execution`].
+    #[serde(default)]
+    pub execution: crate::execution::ExecutionMode,
+    /// How long a realistic order waits, in seconds.
+    #[serde(default = "default_latency")]
+    pub execution_latency_seconds: i64,
+}
+
+fn default_latency() -> i64 {
+    crate::execution::DEFAULT_LATENCY_SECONDS
 }
 
 /// One instrument the built-in AI is allowed to trade.
@@ -143,6 +153,8 @@ impl DemoSession {
             started_at: Utc::now(),
             bot_ids: Vec::new(),
             ai_symbols: Vec::new(),
+            execution: crate::execution::ExecutionMode::default(),
+            execution_latency_seconds: default_latency(),
         })
     }
 
@@ -258,6 +270,8 @@ mod tests {
             started_at: Utc::now(),
             bot_ids: Vec::new(),
             ai_symbols: Vec::new(),
+            execution: crate::execution::ExecutionMode::default(),
+            execution_latency_seconds: default_latency(),
         }
     }
 

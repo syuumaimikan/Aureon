@@ -33,6 +33,16 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 export type DemoMode = "manual" | "auto";
 
 /**
+ * How realistically a demo order fills.
+ *
+ * `instant` fills at the price on screen and ignores the calendar, which is
+ * what makes a demo usable for learning the interface on a Sunday.
+ * `realistic` waits, fills at whatever the price is by then, and queues
+ * out-of-hours orders until the exchange opens.
+ */
+export type ExecutionMode = "instant" | "realistic";
+
+/**
  * The id reserved for the built-in AI trader.
  *
  * Not a stored bot: auto mode has to work the moment it is turned on, and
@@ -57,6 +67,8 @@ export interface DemoSession {
   bot_ids: string[];
   /** What the built-in AI is allowed to trade. */
   ai_symbols: AiSymbol[];
+  execution: ExecutionMode;
+  execution_latency_seconds: number;
 }
 
 export interface DemoProgress {
@@ -107,6 +119,7 @@ export function setDemoMode(
   mode: DemoMode,
   botIds?: string[],
   aiSymbols?: AiSymbol[],
+  execution?: ExecutionMode,
 ): Promise<DemoSessionResponse> {
   return request<DemoSessionResponse>("/api/v1/demo/mode", {
     method: "PUT",
@@ -114,6 +127,7 @@ export function setDemoMode(
       mode,
       bot_ids: botIds,
       ai_symbols: aiSymbols,
+      execution,
     }),
   });
 }

@@ -1,8 +1,11 @@
 import React from "react";
 
 import type { AnnualReport, LedgerResult, Position } from "../../services/crypto";
+import { LineChart } from "../charts/LineChart";
 
 export interface TaxChartLabels {
+  cumulative: string;
+  cumulativeNote: string;
   gainByYear: string;
   gainByAsset: string;
   allocation: string;
@@ -222,6 +225,41 @@ export const TaxCharts: React.FC<Props> = ({
         <section>
           <h3 className="panel__subtitle">{labels.gainByYear}</h3>
           <SignedBars data={byYear} locale={locale} currency={currency} />
+        </section>
+      )}
+
+      {/* The running total, which the per-year bars do not show: a run of
+          good years and a run of bad ones can net to the same place, and
+          which order they came in is the part that matters. */}
+      {byYear.length > 1 && (
+        <section>
+          <h3 className="panel__subtitle">{labels.cumulative}</h3>
+          <LineChart
+            series={[
+              {
+                label: labels.realizedGain,
+                colour: "var(--accent, #f0b90b)",
+                filled: true,
+                points: byYear.reduce<
+                  Array<{ time: number; value: number }>
+                >((points, entry) => {
+                  const running =
+                    (points[points.length - 1]?.value ?? 0) + entry.value;
+                  // Anchored to the year end, so the axis reads as time.
+                  points.push({
+                    time: Date.parse(`${entry.label}-12-31T00:00:00Z`),
+                    value: running,
+                  });
+                  return points;
+                }, []),
+              },
+            ]}
+            locale={locale}
+            format={(value) => money(value, locale, currency)}
+            baseline={0}
+            empty={labels.noData}
+          />
+          <p className="muted small">{labels.cumulativeNote}</p>
         </section>
       )}
 

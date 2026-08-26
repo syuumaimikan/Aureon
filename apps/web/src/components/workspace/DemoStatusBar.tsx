@@ -6,6 +6,7 @@ import {
   setDemoMode,
   type AiSymbol,
   type DemoMode,
+  type ExecutionMode,
   type DemoProgress,
   type DemoSession,
   type DemoSessionResponse,
@@ -29,6 +30,11 @@ export interface DemoStatusLabels {
   switching: string;
   aiTrades: string;
   aiTradesHint: string;
+  fills: string;
+  instant: string;
+  realistic: string;
+  instantHint: string;
+  realisticHint: string;
 }
 
 interface Props {
@@ -97,6 +103,23 @@ export const DemoStatusBar: React.FC<Props> = ({
           : session.ai_symbols;
 
       onChanged(await setDemoMode(mode, bots, symbols));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setExecution = async (execution: ExecutionMode) => {
+    if (execution === session.execution) return;
+    setBusy(true);
+    setError(null);
+    try {
+      // The trading mode is sent unchanged: this endpoint sets everything at
+      // once, and omitting it would silently switch manual to auto.
+      onChanged(
+        await setDemoMode(session.mode, session.bot_ids, session.ai_symbols, execution),
+      );
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -186,6 +209,24 @@ export const DemoStatusBar: React.FC<Props> = ({
                 : mode === "auto"
                   ? labels.auto
                   : labels.manual}
+            </button>
+          ))}
+        </div>
+
+        {/* Sits beside the manual/auto switch because it is the same kind
+            of choice: how the run behaves, changeable at any time. */}
+        <div className="book-switch" role="group" aria-label={labels.fills}>
+          {(["instant", "realistic"] as ExecutionMode[]).map((option) => (
+            <button
+              key={option}
+              type="button"
+              className={`book-switch__item ${session.execution === option ? "is-active" : ""}`}
+              aria-pressed={session.execution === option}
+              disabled={busy}
+              title={option === "instant" ? labels.instantHint : labels.realisticHint}
+              onClick={() => void setExecution(option)}
+            >
+              {option === "instant" ? labels.instant : labels.realistic}
             </button>
           ))}
         </div>

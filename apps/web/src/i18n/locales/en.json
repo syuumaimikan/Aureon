@@ -693,7 +693,12 @@
     "confirmEnd": "End this run? The target is cleared and you will be asked to set a new one.",
     "switching": "…",
     "aiTrades": "The AI is trading",
-    "aiTradesHint": "It buys only when the model, the news and the trend agree, and the risk engine can still refuse an order."
+    "aiTradesHint": "It buys only when the model, the news and the trend agree, and the risk engine can still refuse an order.",
+    "fills": "Fills",
+    "instant": "Instant",
+    "realistic": "Realistic",
+    "instantHint": "Fills immediately at the price on screen, even when the exchange is closed. Good for learning the interface; teaches nothing about execution.",
+    "realisticHint": "Waits a few seconds and fills at whatever the price is by then, like a real order. Orders placed out of hours queue until the exchange opens."
   },
   "drawingTools": {
     "cursor": "Cursor (Esc)",
@@ -758,7 +763,9 @@
     "realizedGain": "Realised gain",
     "income": "Income",
     "noData": "Nothing to chart yet. Import a CSV or connect an exchange first.",
-    "unpricedNote": "Not included — no price available"
+    "unpricedNote": "Not included — no price available",
+    "cumulative": "Cumulative realised gain",
+    "cumulativeNote": "The running total. Per-year bars alone cannot show it — good years and bad years can net to the same place, and the order they came in is the part that matters."
   },
   "returnDistribution": {
     "title": "Where the return could land",
@@ -786,5 +793,22 @@
     "excerptNote": "Shown as an excerpt with attribution. The publisher owns the article — open the original to read all of it.",
     "truncatedNote": "This is an excerpt. There is more at the source, which is where the full article belongs.",
     "failed": "Could not read it here:"
+  },
+  "equityHistory": {
+    "title": "How the book has moved",
+    "curve": "Balance over time",
+    "periodChange": "Change per period",
+    "equity": "Equity",
+    "cash": "Cash",
+    "invested": "Invested",
+    "startingBalance": "Starting balance",
+    "empty": "No account yet.",
+    "notEnoughYet": "Not enough history yet — this fills in as the book moves.",
+    "grouping": "Group by",
+    "daily": "Daily",
+    "weekly": "Weekly",
+    "monthly": "Monthly",
+    "bestPeriod": "Best period",
+    "worstPeriod": "Worst period"
   }
 }

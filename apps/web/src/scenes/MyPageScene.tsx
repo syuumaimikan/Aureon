@@ -6,6 +6,7 @@ import { CryptoChartsPanel } from "../components/crypto/CryptoChartsPanel";
 import { CryptoPortfolioPanel } from "../components/crypto/CryptoPortfolioPanel";
 import { ExchangePanel } from "../components/account/ExchangePanel";
 import { GoalPanel } from "../components/workspace/GoalPanel";
+import { EquityHistoryPanel } from "../components/account/EquityHistoryPanel";
 import { HoldingsBreakdown } from "../components/account/HoldingsBreakdown";
 import { RealHoldingsPanel } from "../components/account/RealHoldingsPanel";
 import { ImportPanel } from "../components/crypto/ImportPanel";
@@ -139,6 +140,11 @@ export const MyPageScene: React.FC<Props> = ({
                       position.instrument.exchange ?? null,
                     )
                   }
+                />
+                <EquityHistoryPanel
+                  account={paperAccount}
+                  locale={locale}
+                  labels={t.equityHistory}
                 />
                 <GoalPanel
                   language={contentLanguage}
