@@ -1,7 +1,7 @@
 use aureon_account::{AccountService, AccountStore, NotificationStore};
 use aureon_core::{AppEnvironment, Candle, Quote, TradingMode};
 use aureon_data::PredictionLedger;
-use aureon_exchange::{credentials::Vault, store::CredentialStore};
+use aureon_exchange::{credentials::Vault, store::CredentialStore, LivePrices};
 use aureon_market::{MarketDataService, SymbolSearchProvider};
 use aureon_ml::CustomModelRegistry;
 use aureon_news::LiveFeedClient;
@@ -94,6 +94,12 @@ pub struct AppState {
     pub exchange_keys: Arc<dyn CredentialStore>,
     /// What the user actually owns, outside the demo book.
     pub holdings: Arc<dyn HoldingStore>,
+    /// Real-time crypto prices, when the live feed is connected.
+    ///
+    /// Consulted before the general provider for crypto, which updates every
+    /// five to ten seconds — too slow for a chart that claims to be live.
+    /// Falls back automatically when a quote goes stale.
+    pub live_prices: Arc<LivePrices>,
     /// Every forecast served, and how it turned out.
     ///
     /// Not account-scoped: a model's calibration is a property of the model,
@@ -138,6 +144,7 @@ pub struct AppStateConfig {
     pub credential_vault: Option<Arc<Vault>>,
     pub holdings: Arc<dyn HoldingStore>,
     pub predictions: Arc<dyn PredictionLedger>,
+    pub live_prices: Arc<LivePrices>,
 }
 
 impl AppState {
@@ -175,6 +182,7 @@ impl AppState {
             credential_vault: config.credential_vault,
             holdings: config.holdings,
             predictions: config.predictions,
+            live_prices: config.live_prices,
         })
     }
 }

@@ -21,8 +21,16 @@ serde_json.workspace = true
 sha2 = "0.10"
 thiserror.workspace = true
 tracing.workspace = true
+futures-util = "0.3"
+# Already in the tree via axum's `ws` feature, so this adds no new crate to
+# the build -- it makes an existing one usable as a client. Needed because
+# reqwest has no stable WebSocket support and the live crypto feed is the
+# only honest way to get a price that moves per second.
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+# `time` for the reconnect backoff; the live feed sleeps between attempts.
+tokio = { workspace = true, features = ["time"] }
 uuid = { workspace = true, features = ["v4", "serde"] }
 
 [dev-dependencies]
 rust_decimal_macros = "1.35"
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }

@@ -177,6 +177,12 @@ pub async fn build_state(
     // scorecard, reported as "no data yet" rather than as a model with no
     // track record -- which would be a claim about the model rather than
     // about the deployment.
+    // Real-time crypto. The general provider updates every five to ten
+    // seconds, which is too slow for a chart that says it is live, so the
+    // catalogue's crypto pairs are streamed from Binance's public ticker --
+    // no API key, and a push on every trade.
+    let live_prices = Arc::new(aureon_exchange::LivePrices::new());
+
     let predictions: Arc<dyn PredictionLedger> = match database_pool.as_ref() {
         Some(pool) => Arc::new(PostgresPredictionLedger::new(pool.clone())),
         None => Arc::new(NoopPredictionLedger),
@@ -273,6 +279,7 @@ pub async fn build_state(
         credential_vault,
         holdings,
         predictions,
+        live_prices: live_prices.clone(),
     }))
 }
 
@@ -302,6 +309,36 @@ fn auto_trade_interval() -> u64 {
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(autotrader::DEFAULT_INTERVAL_SECONDS)
+}
+
+/// Start the live crypto feed over the catalogue's crypto pairs.
+///
+/// Skipped when the deployment has opted out, and when nothing maps to a
+/// Binance book — connecting a socket that subscribes to nothing would look
+/// connected while delivering no prices at all.
+pub fn spawn_live_prices(prices: Arc<aureon_exchange::LivePrices>) {
+    if std::env::var("AUREON_LIVE_CRYPTO")
+        .map(|value| value.eq_ignore_ascii_case("false") || value == "0")
+        .unwrap_or(false)
+    {
+        tracing::info!("the live crypto feed is switched off; crypto follows the slower provider");
+        return;
+    }
+
+    let pairs: Vec<String> = aureon_market::full_catalog()
+        .iter()
+        .filter(|entry| matches!(entry.id.asset_class, aureon_core::AssetClass::Crypto))
+        .filter_map(|entry| aureon_exchange::binance_pair(&entry.id.symbol))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+
+    if pairs.is_empty() {
+        tracing::info!("no catalogue crypto pairs map to a Binance book; the live feed is idle");
+        return;
+    }
+
+    tokio::spawn(aureon_exchange::stream::run(prices, pairs));
 }
 
 /// How often closed horizons are scored, from the environment.
@@ -369,6 +406,8 @@ impl ServerHandle {
         spawn_auto_sync(state.clone(), &config);
         autotrader::spawn(state.clone(), auto_trade_interval());
         resolver::spawn(state.clone(), resolve_interval());
+        spawn_live_prices(state.live_prices.clone());
+        spawn_live_prices(state.live_prices.clone());
         autotrader::spawn(state.clone(), auto_trade_interval());
 
         let requested: SocketAddr =
@@ -450,6 +489,7 @@ pub async fn serve(config: ServerConfig) -> Result<(), Box<dyn std::error::Error
     spawn_auto_sync(state.clone(), &config);
     autotrader::spawn(state.clone(), auto_trade_interval());
     resolver::spawn(state.clone(), resolve_interval());
+    spawn_live_prices(state.live_prices.clone());
 
     let market_data_provider_name = state.market_data.provider_name();
     let app = router(state);

@@ -202,6 +202,29 @@ pub async fn load_quote(
     state: &AppState,
     instrument: InstrumentId,
 ) -> Result<(String, Quote), ApiError> {
+    // The live feed first, for crypto. It pushes on every trade, where the
+    // general provider updates every five to ten seconds -- measured, not
+    // assumed. A stale entry reports itself as absent rather than as a price,
+    // so a dropped connection falls back here rather than freezing.
+    if matches!(instrument.asset_class, AssetClass::Crypto) {
+        if let Some(live) = aureon_exchange::binance_pair(&instrument.symbol)
+            .and_then(|pair| state.live_prices.quote_for(&pair))
+        {
+            let quote = Quote {
+                timestamp: live.exchange_time,
+                // Carried through as sent. No float anywhere on this path.
+                bid: live.bid,
+                ask: live.ask,
+                last_price: live.price,
+                volume_24h: None,
+            };
+            // Named rather than folded into the usual provider label: this is
+            // one exchange's price quoted in USDT, not a market consensus in
+            // dollars, and a screen should be able to say so.
+            return Ok(("binance-live".to_string(), quote));
+        }
+    }
+
     let cache_key = quote_cache_key(&instrument);
     {
         let cache = state.quote_cache.lock().await;
