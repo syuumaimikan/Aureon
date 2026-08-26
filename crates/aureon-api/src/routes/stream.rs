@@ -28,6 +28,19 @@ use tokio::time::interval;
 /// -- or whose exchange is shut.
 const CRYPTO_TICK_SECONDS: i64 = 1;
 
+/// How early a tick may be and still count as due.
+///
+/// `now` is read at the top of each pass, so consecutive readings sit one tick
+/// apart give or take scheduling jitter. Demanding a full second when the tick
+/// lands at 999.9ms defers the symbol to the *next* pass -- a whole extra
+/// second -- and crypto then updates every two seconds while claiming one.
+/// Observed exactly that way: the price on screen alternated change, no
+/// change, change, no change.
+///
+/// Half a tick, because the loop can only act on second boundaries anyway;
+/// anything finer cannot change which pass a symbol is sent on.
+const TICK_TOLERANCE_MS: i64 = 500;
+
 use crate::{
     error::ApiError,
     services::{build_instrument, load_quote},
@@ -150,7 +163,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, query: StreamQue
 
                     let due = last_sent
                         .get(&instrument.symbol)
-                        .map(|sent| (now - *sent).num_seconds() >= cadence)
+                        .map(|sent| (now - *sent).num_milliseconds() >= cadence * 1_000 - TICK_TOLERANCE_MS)
                         .unwrap_or(true);
                     if !due {
                         continue;
