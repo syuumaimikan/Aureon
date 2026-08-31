@@ -1,0 +1,19 @@
+[package]
+name = "aureon-assistant"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aureon-core = { path = "../aureon-core" }
+aureon-news = { path = "../aureon-news" }
+aureon-risk = { path = "../aureon-risk" }
+aureon-screener = { path = "../aureon-screener" }
+chrono.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+chrono.workspace = true
+rust_decimal.workspace = true
+serde_json.workspace = true
+uuid.workspace = true

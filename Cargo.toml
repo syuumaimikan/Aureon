@@ -4,6 +4,7 @@ members = [
     "crates/aureon-cli",
   "crates/aureon-core",
     "crates/aureon-account",
+    "crates/aureon-assistant",
     "crates/aureon-api",
     "crates/aureon-exchange",
   "crates/aureon-market",

@@ -348,6 +348,7 @@ name = "aureon-api"
 version = "0.1.0"
 dependencies = [
  "aureon-account",
+ "aureon-assistant",
  "aureon-backtest",
  "aureon-core",
  "aureon-data",
@@ -380,6 +381,21 @@ dependencies = [
  "tower-http 0.5.2",
  "tracing",
  "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
+name = "aureon-assistant"
+version = "0.1.0"
+dependencies = [
+ "aureon-core",
+ "aureon-news",
+ "aureon-risk",
+ "aureon-screener",
+ "chrono",
+ "rust_decimal",
+ "serde",
+ "serde_json",
  "uuid",
 ]
 

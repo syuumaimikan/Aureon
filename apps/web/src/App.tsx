@@ -22,6 +22,7 @@ import { NewsWirePanel } from "./components/workspace/NewsWirePanel";
 import { ModelPicker } from "./components/workspace/ModelPicker";
 import { NewsPanel } from "./components/workspace/NewsPanel";
 import { OrderTicket } from "./components/workspace/OrderTicket";
+import { AssistantPanel } from "./components/workspace/AssistantPanel";
 import { CommandPalette, type Command } from "./components/workspace/CommandPalette";
 import { useShortcuts } from "./hooks/useShortcuts";
 import { ScreenerPanel } from "./components/workspace/ScreenerPanel";
@@ -545,6 +546,18 @@ export const App: React.FC = () => {
         run: () => indicators.toggle(entry.spec),
       })),
       {
+        id: "open-assistant",
+        label: t.assistant.title,
+        group: analysis,
+        keywords: "ask question chat research",
+        run: () => {
+          setMobileTab("ai");
+          setScene((current) =>
+            current === "demo" || current === "live" ? current : "demo",
+          );
+        },
+      },
+      {
         id: "open-screener",
         label: t.screener.title,
         group: analysis,
@@ -1036,6 +1049,17 @@ export const App: React.FC = () => {
                 signedIn={user.account !== null}
                 reloadKey={pluginRevision}
                 onEdit={(strategy) => setBuilder({ strategy })}
+              />
+            </div>
+
+            <div {...sidePanel("assistant", "ai")}>
+              <AssistantPanel
+                labels={t.assistant}
+                symbol={instrument.symbol}
+                assetClass={instrument.assetClass}
+                exchange={instrument.exchange}
+                timeframe={timeframe}
+                language={contentLanguage}
               />
             </div>
 

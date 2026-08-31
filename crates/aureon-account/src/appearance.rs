@@ -20,8 +20,9 @@ use crate::error::{AccountError, Result};
 /// frontend knowing it is harmless — an unknown panel is skipped — but
 /// renaming one would silently drop it from every saved layout, so they do not
 /// change.
-pub const KNOWN_PANELS: [&str; 17] = [
+pub const KNOWN_PANELS: [&str; 18] = [
     "ai",
+    "assistant",
     "screener",
     "trade",
     "portfolio",

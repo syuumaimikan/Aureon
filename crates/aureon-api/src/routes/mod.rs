@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod analysis;
 pub mod arena;
+pub mod assistant;
 pub mod backtest;
 pub mod calendar;
 pub mod dashboard;
@@ -174,6 +175,7 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
         .route("/api/v1/demo/session", delete(demo::end_session))
         .route("/api/v1/demo/mode", put(demo::set_mode))
         .route("/api/v1/sectors", get(search::list_sectors))
+        .route("/api/v1/assistant/ask", post(assistant::ask))
         .route("/api/v1/screener", get(screener::run_screen))
         .route("/api/v1/scanner", get(screener::run_scan))
         // VaR, CVaR, drawdown and a simulation, reported side by side.

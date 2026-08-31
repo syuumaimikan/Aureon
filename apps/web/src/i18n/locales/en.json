@@ -487,7 +487,8 @@
     "cryptoHoldings": "Crypto holdings",
     "cryptoImport": "Import history",
     "cryptoTransactions": "Transactions",
-    "screener": "Screener"
+    "screener": "Screener",
+    "assistant": "Research assistant"
   },
   "push": {
     "turnOn": "Turn on notifications",
@@ -921,5 +922,19 @@
       "chart": "Chart",
       "analysis": "Analysis"
     }
+  },
+  "assistant": {
+    "title": "Research assistant",
+    "placeholder": "Ask about this instrument…",
+    "ask": "Ask",
+    "asking": "Working…",
+    "intro": "Ask about price action, news, risk, or what the models project. Answers are built from figures this platform computed, and every one names its sources.",
+    "sources": "From",
+    "suggestions": [
+      "How has this moved recently?",
+      "Summarise the news for this symbol.",
+      "What are the risk figures?",
+      "What does the model project?"
+    ]
   }
 }

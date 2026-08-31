@@ -3036,3 +3036,71 @@ a.wire-item__headline:hover {
   padding: 8px 15px;
   font-size: 11px;
 }
+
+/* --------------------------------------------------- research assistant */
+
+.assistant__transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 460px;
+  margin: 10px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.assistant__question {
+  margin: 0 0 6px;
+  padding: 6px 9px;
+  background: rgba(77, 141, 255, 0.10);
+  border-left: 2px solid var(--accent);
+  border-radius: 0 5px 5px 0;
+  font-size: 13px;
+}
+
+.assistant__summary {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.assistant__section h4 {
+  margin: 8px 0 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.assistant__section ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.assistant__section li {
+  margin-bottom: 3px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* Attached to its own answer rather than to the panel: a reader scrolled to
+   one turn has to see the caveat that qualifies the figures in front of them. */
+.assistant__disclaimer {
+  margin: 8px 0 0;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.assistant__form {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.assistant__form input {
+  flex: 1;
+  min-width: 0;
+}
