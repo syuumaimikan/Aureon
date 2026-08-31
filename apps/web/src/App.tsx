@@ -22,6 +22,8 @@ import { NewsWirePanel } from "./components/workspace/NewsWirePanel";
 import { ModelPicker } from "./components/workspace/ModelPicker";
 import { NewsPanel } from "./components/workspace/NewsPanel";
 import { OrderTicket } from "./components/workspace/OrderTicket";
+import { CommandPalette, type Command } from "./components/workspace/CommandPalette";
+import { useShortcuts } from "./hooks/useShortcuts";
 import { ScreenerPanel } from "./components/workspace/ScreenerPanel";
 import { ServerSetup } from "./components/workspace/ServerSetup";
 import {
@@ -30,6 +32,7 @@ import {
 } from "./components/workspace/SymbolSearch";
 import { IndicatorPicker } from "./components/chart/IndicatorPicker";
 import { useIndicators } from "./hooks/useIndicators";
+import { INDICATOR_CATALOG } from "./services/indicators";
 import { useAccount } from "./hooks/useAccount";
 import { useAppearance } from "./hooks/useAppearance";
 import { useSidebarWidth } from "./hooks/useSidebarWidth";
@@ -439,6 +442,154 @@ export const App: React.FC = () => {
     "data-mobile-active": mobileTab === tab ? "true" : "false",
   });
 
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  /** Jump straight to an instrument the palette resolved. */
+  const selectInstrument = useCallback((next: SelectedInstrument) => {
+    setInstrument(next);
+    setScene((current) =>
+      current === "demo" || current === "live" ? current : "demo",
+    );
+  }, []);
+
+  /**
+   * Everything the palette can do.
+   *
+   * Deliberately built from the same setters the buttons call rather than
+   * from a parallel dispatch layer. A palette that reached the state a
+   * different way would drift from the buttons, and the bug would be one
+   * command behaving unlike its own toolbar equivalent.
+   */
+  const commands = useMemo<Command[]>(() => {
+    const goTo = t.commandPalette.groups.goTo;
+    const chartGroup = t.commandPalette.groups.chart;
+    const analysis = t.commandPalette.groups.analysis;
+
+    const scenes: Command[] = (
+      [
+        ["demo", t.scenes.demo],
+        ["live", t.scenes.live],
+        ["news", t.scenes.news],
+        ["community", t.scenes.community],
+        ["mypage", t.scenes.mypage],
+      ] as const
+    ).map(([id, label]) => ({
+      id: `scene-${id}`,
+      label,
+      group: goTo,
+      run: () => setScene(id as Scene),
+    }));
+
+    const tabs: Command[] = (
+      [
+        ["chart", t.mobileNav.chart, "c"],
+        ["ai", t.mobileNav.ai, undefined],
+        ["trade", t.mobileNav.trade, "t"],
+        ["bots", t.panelNames.bots, "b"],
+        ["backtest", t.mobileNav.backtest, undefined],
+        ["news", t.mobileNav.news, "n"],
+      ] as const
+    ).map(([id, label, hint]) => ({
+      id: `tab-${id}`,
+      label,
+      group: goTo,
+      hint,
+      run: () => {
+        setMobileTab(id as MobileTab);
+        setScene((current) =>
+          current === "demo" || current === "live" ? current : "demo",
+        );
+      },
+    }));
+
+    const timeframes: Command[] = TIMEFRAMES.map((option) => ({
+      id: `timeframe-${option}`,
+      label: `${t.commandPalette.timeframe} ${option.toUpperCase()}`,
+      group: chartGroup,
+      keywords: option,
+      run: () => setTimeframe(option),
+    }));
+
+    return [
+      ...scenes,
+      ...tabs,
+      ...timeframes,
+      {
+        id: "toggle-forecast",
+        label: t.commandPalette.toggleForecast,
+        group: chartGroup,
+        keywords: "ai prediction",
+        run: () => setShowForecast((value) => !value),
+      },
+      {
+        id: "toggle-volume",
+        label: t.commandPalette.toggleVolume,
+        group: chartGroup,
+        run: () => setShowVolume((value) => !value),
+      },
+      {
+        id: "clear-indicators",
+        label: t.commandPalette.clearIndicators,
+        group: chartGroup,
+        keywords: "sma ema rsi macd",
+        run: () => indicators.clear(),
+      },
+      ...INDICATOR_CATALOG.map((entry) => ({
+        id: `indicator-${entry.spec}`,
+        label: `${t.commandPalette.toggleIndicator} ${
+          (t.indicators.catalog as Record<string, string>)[entry.labelKey] ??
+          entry.fallback
+        }`,
+        group: chartGroup,
+        keywords: entry.spec,
+        run: () => indicators.toggle(entry.spec),
+      })),
+      {
+        id: "open-screener",
+        label: t.screener.title,
+        group: analysis,
+        keywords: "screen scan filter",
+        run: () => {
+          setMobileTab("ai");
+          setScene((current) =>
+            current === "demo" || current === "live" ? current : "demo",
+          );
+        },
+      },
+    ];
+  }, [t, indicators]);
+
+  // `/` focuses the search box the header already renders; the palette owns
+  // the rest. The handlers object is memoised because the hook re-binds its
+  // listener whenever it changes, and a fresh object per render would rebind
+  // on every keystroke elsewhere in the app.
+  const shortcutHandlers = useMemo(
+    () => ({
+      onPalette: () => setPaletteOpen((open) => !open),
+      onSearch: () => {
+        // The search input only exists while the panel is open, and the panel
+        // autofocuses it. So the shortcut opens the panel rather than
+        // reaching for a field that is not in the document yet — and does
+        // nothing if it is already open, since clicking would close it.
+        const trigger = document.querySelector<HTMLButtonElement>(
+          "[data-symbol-search-trigger]",
+        );
+        if (trigger?.getAttribute("aria-expanded") === "false") {
+          trigger.click();
+        }
+      },
+      onChart: () => setMobileTab("chart"),
+      onPortfolio: () => setScene("mypage"),
+      onNews: () => setMobileTab("news"),
+      onTrade: () => setMobileTab("trade"),
+      onBots: () => setMobileTab("bots"),
+      onHelp: () => setPaletteOpen(true),
+    }),
+    [],
+  );
+
+  useShortcuts(shortcutHandlers);
+
   /**
    * Attributes for one side-column panel.
    *
@@ -509,6 +660,15 @@ export const App: React.FC = () => {
         </div>
 
         <SceneNav scene={scene} labels={t.scenes} onChange={setScene} />
+
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          commands={commands}
+          labels={t.commandPalette}
+          language={contentLanguage}
+          onSelectSymbol={selectInstrument}
+        />
 
         <SymbolSearch
           current={instrument}

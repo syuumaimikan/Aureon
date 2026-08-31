@@ -905,5 +905,22 @@
       "deep_drawdown": "大幅下落",
       "correlation_break": "指数との連動崩れ"
     }
+  },
+  "commandPalette": {
+    "placeholder": "コマンドまたは銘柄を入力…",
+    "empty": "該当するものがありません。",
+    "searching": "検索中…",
+    "symbols": "銘柄",
+    "hint": "↑↓ で移動 · Enter で実行 · Esc で閉じる",
+    "timeframe": "時間足",
+    "toggleForecast": "AI予測の表示切替",
+    "toggleVolume": "出来高の表示切替",
+    "toggleIndicator": "切替：",
+    "clearIndicators": "指標をすべて解除",
+    "groups": {
+      "goTo": "移動",
+      "chart": "チャート",
+      "analysis": "分析"
+    }
   }
 }

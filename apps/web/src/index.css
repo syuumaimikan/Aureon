@@ -2938,3 +2938,101 @@ a.wire-item__headline:hover {
   color: var(--text-muted);
   font-style: normal;
 }
+
+/* ------------------------------------------------------ command palette */
+
+.command-palette__backdrop {
+  position: fixed;
+  z-index: 200;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  /* Not centred vertically: a list that grows downward from a fixed point is
+     far easier to read than one whose top edge moves as results arrive. */
+  padding-top: 12vh;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.command-palette {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 92vw);
+  max-height: 66vh;
+  overflow: hidden;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.command-palette__input {
+  padding: 13px 15px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 15px;
+  outline: none;
+}
+
+.command-palette__list {
+  margin: 0;
+  padding: 5px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.command-palette__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 6px;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.command-palette__row.is-active {
+  background: rgba(77, 141, 255, 0.16);
+  color: var(--accent);
+}
+
+/* A group header rides on the first row of its group rather than being its
+   own list item, so arrow-key navigation never lands on a heading. */
+.command-palette__group {
+  flex-basis: 100%;
+  padding-top: 6px;
+  color: var(--text-muted);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.command-palette__label {
+  flex: 1;
+}
+
+.command-palette__hint {
+  padding: 1px 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.command-palette__empty,
+.command-palette__footer {
+  margin: 0;
+  padding: 12px 15px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.command-palette__footer {
+  border-top: 1px solid var(--border);
+  padding: 8px 15px;
+  font-size: 11px;
+}

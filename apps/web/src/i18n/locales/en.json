@@ -904,5 +904,22 @@
       "deep_drawdown": "Deep drawdown",
       "correlation_break": "Decoupled from the index"
     }
+  },
+  "commandPalette": {
+    "placeholder": "Type a command or a symbol…",
+    "empty": "Nothing matches.",
+    "searching": "Searching…",
+    "symbols": "Symbols",
+    "hint": "↑↓ to move · Enter to run · Esc to close",
+    "timeframe": "Timeframe",
+    "toggleForecast": "Toggle the AI forecast",
+    "toggleVolume": "Toggle volume bars",
+    "toggleIndicator": "Toggle",
+    "clearIndicators": "Clear all indicators",
+    "groups": {
+      "goTo": "Go to",
+      "chart": "Chart",
+      "analysis": "Analysis"
+    }
   }
 }

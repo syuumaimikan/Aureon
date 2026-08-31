@@ -196,6 +196,10 @@ export const SymbolSearch: React.FC<SymbolSearchProps> = ({
       <button
         type="button"
         className="symbol-search__trigger"
+        // Marked so the `/` shortcut can find and open this without App
+        // holding a ref into the component. The panel's input autofocuses, so
+        // opening it is all the shortcut has to do.
+        data-symbol-search-trigger
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
       >
