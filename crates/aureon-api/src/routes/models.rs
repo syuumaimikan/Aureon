@@ -129,6 +129,16 @@ fn describe_en(key: PredictionModelKey) -> &'static str {
         PredictionModelKey::RegimeAware => {
             "Leans on the detected market regime over raw price movement."
         }
+        // Says plainly that the mean is near zero. A model described only by
+        // its machinery would be picked for the machinery; this one earns its
+        // place through the band, and the description has to say so or it
+        // will be judged on the wrong half.
+        PredictionModelKey::Statistical => {
+            "An autoregressive mean with a GARCH(1,1) variance. Its direction \
+             call is deliberately small — the value is the prediction \
+             interval, which is measured from how much this instrument has \
+             actually been moving rather than scaled from a constant."
+        }
     }
 }
 
@@ -148,6 +158,11 @@ fn describe_ja(key: PredictionModelKey) -> &'static str {
         }
         PredictionModelKey::RegimeAware => {
             "価格変動そのものより、検出した市場レジームを重視します。"
+        }
+        PredictionModelKey::Statistical => {
+            "自己回帰モデルとGARCH(1,1)による統計モデルです。方向性の予測は\
+             意図的に控えめで、価値は予測区間にあります。区間は定数ではなく\
+             実際の値動きの大きさから推定されます。"
         }
     }
 }

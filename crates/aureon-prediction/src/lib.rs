@@ -3,6 +3,7 @@ pub mod distribution;
 pub mod forecast;
 pub mod news_context;
 pub mod scorecard;
+pub mod statistical;
 
 pub use forecast::{
     ChartForecast, ForecastCandle, ForecastEngine, ForecastNarrative, ForecastPoint,
@@ -18,6 +19,7 @@ use aureon_regime::{RegimeAssessment, RegimeLabel};
 use chrono::Utc;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use statistical::{fit_ar, fit_garch};
 use std::{fmt, str::FromStr};
 use uuid::Uuid;
 
@@ -37,6 +39,7 @@ pub enum PredictionModelKey {
     Momentum,
     MeanReversion,
     RegimeAware,
+    Statistical,
 }
 
 impl PredictionModelKey {
@@ -47,6 +50,7 @@ impl PredictionModelKey {
             Self::Momentum => "momentum-v1",
             Self::MeanReversion => "mean-reversion-v1",
             Self::RegimeAware => "regime-aware-v1",
+            Self::Statistical => "statistical-v1",
         }
     }
 
@@ -57,16 +61,18 @@ impl PredictionModelKey {
             Self::Momentum => "Momentum",
             Self::MeanReversion => "Mean Reversion",
             Self::RegimeAware => "Regime Aware",
+            Self::Statistical => "Statistical (AR + GARCH)",
         }
     }
 
-    pub fn all() -> [Self; 5] {
+    pub fn all() -> [Self; 6] {
         [
             Self::Ensemble,
             Self::Baseline,
             Self::Momentum,
             Self::MeanReversion,
             Self::RegimeAware,
+            Self::Statistical,
         ]
     }
 }
@@ -87,6 +93,7 @@ impl FromStr for PredictionModelKey {
             "momentum" | "momentum-v1" => Ok(Self::Momentum),
             "mean_reversion" | "mean-reversion" | "mean-reversion-v1" => Ok(Self::MeanReversion),
             "regime_aware" | "regime-aware" | "regime-aware-v1" => Ok(Self::RegimeAware),
+            "statistical" | "statistical-v1" | "arima" | "garch" => Ok(Self::Statistical),
             _ => Err("unsupported prediction model"),
         }
     }
@@ -130,6 +137,7 @@ pub struct BaselinePredictor;
 pub struct MomentumPredictor;
 pub struct MeanReversionPredictor;
 pub struct RegimeAwarePredictor;
+pub struct StatisticalPredictor;
 pub struct MultiModelPredictor;
 
 impl BaselinePredictor {
@@ -300,12 +308,175 @@ impl RegimeAwarePredictor {
     }
 }
 
+impl StatisticalPredictor {
+    /// The number of AR lags fitted.
+    ///
+    /// Three, not thirty. On daily returns almost every lag is noise, and
+    /// each extra one is another chance to fit some. Yule-Walker keeps the
+    /// result stationary regardless, but a model with thirty near-zero
+    /// coefficients still produces a forecast that is thirty pieces of noise
+    /// added together.
+    const AR_ORDER: usize = 3;
+
+    /// Bars of history before the fit is worth attempting.
+    ///
+    /// GARCH needs enough observations for its likelihood surface to have a
+    /// maximum worth finding; below this the fit is arbitrary, and an
+    /// arbitrary volatility model is worse than falling back to the heuristic.
+    const MINIMUM_BARS: usize = 90;
+
+    /// A forecast whose mean comes from AR and whose interval comes from GARCH.
+    ///
+    /// The two halves are not equally load-bearing and the code should not
+    /// pretend otherwise. The AR mean is heavily damped, because a linear
+    /// function of the last three returns predicting the next one is exactly
+    /// the pattern that would have been arbitraged away — the coefficients
+    /// come back near zero and the honest forecast is near zero. The GARCH
+    /// interval is the part that earns its place: it is the only member of
+    /// the ensemble whose band is measured from the data rather than scaled
+    /// from a constant, so it is the only one that is genuinely wider in a
+    /// panic than in a calm week.
+    pub fn predict(input: PredictionInput) -> AiPrediction {
+        let closes = candle_closes_to_f64(&input.candles);
+        let returns = simple_returns(&closes);
+
+        // Bars, not minutes: the models are fitted to a return per bar, and
+        // the horizon has to be expressed in the same unit or the band is
+        // scaled by a factor of the timeframe.
+        let steps = horizon_in_bars(&input);
+
+        let ar = (returns.len() >= Self::MINIMUM_BARS)
+            .then(|| fit_ar(&returns, Self::AR_ORDER))
+            .flatten();
+        let garch = (returns.len() >= Self::MINIMUM_BARS)
+            .then(|| fit_garch(&returns))
+            .flatten();
+
+        // Damped hard. An AR fit on returns that produced a large forecast
+        // would be describing a pattern that should not survive in a liquid
+        // market, and treating it at face value is how a statistical model
+        // ends up the most confident member of an ensemble on the strength of
+        // having overfitted.
+        let ar_mean = ar
+            .as_ref()
+            .map(|model| model.cumulative_forecast(&returns, steps))
+            .unwrap_or(0.0);
+        let expected_return = (ar_mean * 0.5).clamp(-0.10, 0.10);
+
+        // The band, straight from the conditional variance.
+        let horizon_volatility = garch
+            .as_ref()
+            .map(|model| model.horizon_volatility(steps))
+            // Without a fit, the realized volatility the regime detector
+            // already measured, grown by the square root of time.
+            .unwrap_or_else(|| input.regime.volatility_score * (steps as f64).sqrt());
+
+        // Confidence falls as the band widens relative to the move being
+        // forecast. A model that expects a 0.5% move with a 6% band is not
+        // confident, whatever its coefficients say, and this is the one
+        // member of the ensemble that can state that from measurement.
+        let signal_to_noise = if horizon_volatility > f64::EPSILON {
+            (expected_return.abs() / horizon_volatility).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+
+        // Stress above the instrument's own long-run level cuts confidence
+        // further: the fit describes a market that is currently behaving
+        // unlike the one it was fitted on.
+        let stress = garch
+            .as_ref()
+            .map(|model| model.stress_ratio())
+            .unwrap_or(1.0);
+        let stress_penalty = ((stress - 1.0).max(0.0) * 0.12).min(0.25);
+
+        let has_fit = ar.is_some() && garch.is_some();
+        let confidence = if has_fit {
+            (0.34 + signal_to_noise * 0.34 - stress_penalty).clamp(0.05, 0.88)
+        } else {
+            // No fit is not a neutral forecast — it is a forecast with
+            // nothing behind it, and it must not carry the confidence of one
+            // that does.
+            0.12
+        };
+
+        let uncertainty = (1.0 - confidence + (stress - 1.0).max(0.0) * 0.10).clamp(0.02, 0.96);
+
+        let mut prediction = build_prediction(
+            &input.instrument,
+            input.horizon_minutes,
+            PredictionModelKey::Statistical.as_str(),
+            expected_return,
+            confidence,
+            uncertainty,
+            0.95,
+        );
+
+        // Overwrite the heuristic interval `build_prediction` produced with
+        // the measured one. 1.645 sigma is the 90% two-sided band, matching
+        // what the chart shades; the confidence level is restated so nothing
+        // downstream has to infer it.
+        if garch.is_some() {
+            let half_width = horizon_volatility * 1.645;
+            prediction.interval = PredictionInterval {
+                lower_bound: decimal_from_f64(expected_return - half_width),
+                upper_bound: decimal_from_f64(expected_return + half_width),
+                confidence_level: 0.90,
+            };
+        }
+
+        prediction
+    }
+
+    /// The conditional volatility of this instrument over `steps` bars, when
+    /// one can be measured.
+    ///
+    /// Exposed so the ensemble can widen its own interval by a figure taken
+    /// from the data rather than from a constant, without refitting.
+    pub fn horizon_volatility(candles: &[Candle], steps: usize) -> Option<f64> {
+        let returns = simple_returns(&candle_closes_to_f64(candles));
+        if returns.len() < Self::MINIMUM_BARS {
+            return None;
+        }
+        Some(fit_garch(&returns)?.horizon_volatility(steps.max(1)))
+    }
+}
+
+/// Simple returns between consecutive closes.
+fn simple_returns(closes: &[f64]) -> Vec<f64> {
+    closes
+        .windows(2)
+        .filter(|pair| pair[0].abs() > f64::EPSILON)
+        .map(|pair| (pair[1] - pair[0]) / pair[0])
+        .filter(|value| value.is_finite())
+        .collect()
+}
+
+/// The horizon expressed in bars of the series being modelled.
+///
+/// Inferred from the spacing of the candles themselves rather than passed in.
+/// The alternative — assuming daily — would scale an hourly forecast's band
+/// by about five, and the error would be invisible: the band would simply
+/// look reasonable and be wrong.
+fn horizon_in_bars(input: &PredictionInput) -> usize {
+    let minutes_per_bar = input
+        .candles
+        .windows(2)
+        .last()
+        .map(|pair| (pair[1].timestamp - pair[0].timestamp).num_minutes())
+        .filter(|minutes| *minutes > 0)
+        .unwrap_or(1_440);
+
+    ((input.horizon_minutes as i64 / minutes_per_bar).max(1) as usize).min(500)
+}
+
 impl MultiModelPredictor {
     pub fn compare(input: PredictionInput) -> PredictionComparison {
         let baseline = BaselinePredictor::predict(input.clone());
         let momentum = MomentumPredictor::predict(input.clone());
         let mean_reversion = MeanReversionPredictor::predict(input.clone());
         let regime = RegimeAwarePredictor::predict(input.clone());
+        let statistical = StatisticalPredictor::predict(input.clone());
 
         let candidates = vec![
             ModelPredictionCandidate {
@@ -331,6 +502,12 @@ impl MultiModelPredictor {
                 display_name: PredictionModelKey::RegimeAware.display_name().to_string(),
                 weight: model_weight("regime-aware-v1", input.regime.label),
                 prediction: regime,
+            },
+            ModelPredictionCandidate {
+                model_key: PredictionModelKey::Statistical.to_string(),
+                display_name: PredictionModelKey::Statistical.display_name().to_string(),
+                weight: model_weight("statistical-v1", input.regime.label),
+                prediction: statistical,
             },
         ];
 
@@ -400,7 +577,21 @@ impl MultiModelPredictor {
         let expected_return = (weighted_expected_return
             * (1.0 - disagreement_score * DISAGREEMENT_RETURN_DAMPING))
             .clamp(-0.25, 0.25);
-        let interval_widening = disagreement_score * 0.015 + input.regime.volatility_score * 0.10;
+        // Disagreement widens the band, and so does volatility — but the
+        // volatility term is taken from the GARCH fit when there is one, so
+        // the ensemble's own band is measured rather than scaled from the
+        // regime detector's realized figure. Realized volatility looks back;
+        // conditional volatility is a statement about the bars ahead, which
+        // is what an interval around a forecast should be built from.
+        let measured_volatility =
+            StatisticalPredictor::horizon_volatility(&input.candles, horizon_in_bars(&input));
+        let volatility_term = match measured_volatility {
+            // Half the 90% half-width: the members' own intervals already
+            // carry most of the band, and this is the correction on top.
+            Some(volatility) => (volatility * 1.645 * 0.5).clamp(0.0, 0.20),
+            None => input.regime.volatility_score * 0.10,
+        };
+        let interval_widening = disagreement_score * 0.015 + volatility_term;
 
         let dominant_signal = signal_from_probabilities(
             normalized_bullish,
@@ -534,6 +725,13 @@ fn model_weight(model_key: &str, regime: RegimeLabel) -> f64 {
         ("momentum-v1", RegimeLabel::Bull | RegimeLabel::Bear) => 0.34,
         ("mean-reversion-v1", RegimeLabel::Range) => 0.34,
         ("regime-aware-v1", RegimeLabel::HighVolatility | RegimeLabel::Panic) => 0.34,
+        // The statistical model's mean is deliberately near zero, so it is
+        // weighted for what it contributes rather than what it claims: enough
+        // to pull an over-excited ensemble toward the middle, and more of
+        // that in a volatile market, where a damped forecast is the more
+        // useful correction.
+        ("statistical-v1", RegimeLabel::HighVolatility | RegimeLabel::Panic) => 0.26,
+        ("statistical-v1", _) => 0.16,
         ("baseline-v2", _) => 0.32,
         ("momentum-v1", _) => 0.24,
         ("mean-reversion-v1", _) => 0.20,
@@ -687,7 +885,7 @@ mod tests {
     use chrono::{Duration, Utc};
     use rust_decimal::Decimal;
 
-    use super::{BaselinePredictor, MultiModelPredictor, PredictionInput};
+    use super::{BaselinePredictor, MultiModelPredictor, PredictionInput, PredictionModelKey};
 
     fn sample_input() -> PredictionInput {
         let now = Utc::now();
@@ -724,8 +922,49 @@ mod tests {
     #[test]
     fn compares_multiple_models_and_builds_ensemble() {
         let comparison = MultiModelPredictor::compare(sample_input());
-        assert_eq!(comparison.candidates.len(), 4);
+        // Every non-ensemble key has to appear as a candidate. Asserting a
+        // literal count means adding a model breaks the test for no reason,
+        // and forgetting to wire one in does not.
+        let expected = PredictionModelKey::all().len() - 1;
+        assert_eq!(comparison.candidates.len(), expected);
         assert_eq!(comparison.primary_model, "ensemble-v1");
-        assert!(comparison.consensus.active_models >= 4);
+        assert!(comparison.consensus.active_models >= expected);
+
+        for key in PredictionModelKey::all() {
+            if key == PredictionModelKey::Ensemble {
+                continue;
+            }
+            assert!(
+                comparison
+                    .candidates
+                    .iter()
+                    .any(|candidate| candidate.model_key == key.as_str()),
+                "{key:?} is a model the API offers but the ensemble never runs"
+            );
+        }
+    }
+
+    #[test]
+    fn every_candidate_carries_a_positive_weight() {
+        // A model with zero weight is invisible in the consensus while still
+        // being listed as a member, which reads as agreement it never gave.
+        let comparison = MultiModelPredictor::compare(sample_input());
+        for candidate in &comparison.candidates {
+            assert!(
+                candidate.weight > 0.0,
+                "{} has no weight",
+                candidate.model_key
+            );
+        }
+    }
+
+    #[test]
+    fn the_statistical_model_is_reachable_by_the_names_a_client_sends() {
+        for name in ["statistical", "statistical-v1", "arima", "garch"] {
+            assert_eq!(
+                name.parse::<PredictionModelKey>(),
+                Ok(PredictionModelKey::Statistical)
+            );
+        }
     }
 }

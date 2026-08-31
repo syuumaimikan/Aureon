@@ -3,6 +3,7 @@
 
 use aureon_broker::ExecutionAssumptions;
 use aureon_core::{AssetClass, Candle, InstrumentId};
+use aureon_prediction::PredictionModelKey;
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use rust_decimal::Decimal;
 
@@ -109,7 +110,13 @@ fn holding_is_ranked_in_the_field_rather_than_beside_it() {
         .find(|entry| entry.is_benchmark)
         .expect("holding is a contestant");
     assert!(benchmark.rank >= 1);
-    assert_eq!(result.entries.len(), 6, "five models plus holding");
+    // Derived rather than written down: adding a model should not break this
+    // test, and forgetting to enter one in the arena should.
+    assert_eq!(
+        result.entries.len(),
+        PredictionModelKey::all().len() + 1,
+        "every model plus holding"
+    );
 }
 
 #[test]

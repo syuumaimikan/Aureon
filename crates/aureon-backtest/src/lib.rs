@@ -568,6 +568,7 @@ pub fn backtest_subsystem_ready() -> bool {
 mod tests {
     use super::BacktestEngine;
     use aureon_core::{AssetClass, Candle, InstrumentId};
+    use aureon_prediction::PredictionModelKey;
     use chrono::{Duration, Utc};
     use rust_decimal::Decimal;
 
@@ -606,6 +607,10 @@ mod tests {
             60,
         );
 
-        assert_eq!(comparison.models.len(), 5);
+        // Every model the prediction crate offers, the ensemble included —
+        // it is backtested alongside its own members so a reader can see
+        // whether blending them actually helped. Derived rather than written
+        // down, so adding a model cannot silently skip it here.
+        assert_eq!(comparison.models.len(), PredictionModelKey::all().len());
     }
 }
