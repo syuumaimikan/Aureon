@@ -19,6 +19,12 @@ import {
 import type { Candle, ChartForecast } from "../../services/trading";
 import { ChartDrawings } from "./ChartDrawings";
 import { DrawingToolbar, type DrawingToolbarLabels } from "./DrawingToolbar";
+import { heikinAshi, renko, type Bar } from "./transforms";
+import {
+  colorFor,
+  groupByPane,
+  type IndicatorResponse,
+} from "../../services/indicators";
 import {
   loadDrawings,
   saveDrawings,
@@ -87,6 +93,15 @@ export interface TradingChartProps {
   trades?: ChartTrade[];
   /** The current price, so a marker can carry the position's P&L. */
   markPrice?: number | null;
+  /**
+   * Indicator series to draw, already computed by the backend.
+   *
+   * Overlays share the price scale; each oscillator group gets its own pane.
+   * Passing `null` draws none, which is also what happens while a fetch for a
+   * newly-selected indicator is still in flight — a half-drawn set would be
+   * worse than an empty one.
+   */
+  indicators?: IndicatorResponse | null;
 }
 
 /** One fill worth marking. */
@@ -111,13 +126,33 @@ export type ChartStyle =
   | "candles"
   | "bars"
   | "hollow_candles"
+  | "heikin_ashi"
+  | "renko"
   | "line"
   | "area"
   | "baseline";
 
 /** Whether a style carries a high and a low, or only a close. */
 export function stylesShowsOhlc(style: ChartStyle): boolean {
-  return style === "candles" || style === "bars" || style === "hollow_candles";
+  return (
+    style === "candles" ||
+    style === "bars" ||
+    style === "hollow_candles" ||
+    style === "heikin_ashi" ||
+    style === "renko"
+  );
+}
+
+/**
+ * Styles that rearrange the bars rather than redrawing them.
+ *
+ * Volume, forecasts and trade markers are all indexed by the *original* bar
+ * times. Renko discards that axis, so anything keyed to it would land on the
+ * wrong brick — hence the checks against this rather than against each style
+ * by name.
+ */
+export function styleRewritesTimeAxis(style: ChartStyle): boolean {
+  return style === "renko";
 }
 
 const COLORS = {
@@ -204,6 +239,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   chartStyle = "candles",
   trades,
   markPrice,
+  indicators,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -222,6 +258,11 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   const scenarioRefs = useRef<Record<string, ISeriesApi<"Line">>>({});
   const hasFittedRef = useRef(false);
   const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  // Indicator series, torn down and rebuilt whenever the selection changes.
+  // Held in a ref rather than state because they are chart objects, not
+  // renderable values, and writing them through state would re-render the
+  // component on every fetch for no visual difference.
+  const indicatorSeriesRef = useRef<ISeriesApi<"Line" | "Histogram">[]>([]);
 
   // The readout that follows the cursor. Held in a ref and written directly
   // rather than through state: the crosshair fires on every mouse move, and a
@@ -525,6 +566,9 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       innerLowerRef.current = null;
       outerLowerRef.current = null;
       scenarioRefs.current = {};
+      // Owned by the chart that was just removed; the next effect run must
+      // build its own rather than removing series from a dead chart.
+      indicatorSeriesRef.current = [];
       hasFittedRef.current = false;
     };
     // `onCrosshairMove` is intentionally excluded: a new callback identity on
@@ -543,16 +587,36 @@ export const TradingChart: React.FC<TradingChartProps> = ({
     // ones take OHLC. Feeding the wrong shape draws nothing and logs nothing,
     // so the branch is on the same predicate the style itself defines.
     if (stylesShowsOhlc(chartStyle)) {
+      const raw: Bar[] = candles.map((candle) => ({
+        time: toSeconds(candle.timestamp),
+        open: Number(candle.open),
+        high: Number(candle.high),
+        low: Number(candle.low),
+        close: Number(candle.close),
+      }));
+
+      // Heikin-Ashi and Renko are different bars, not a different rendering
+      // of the same ones. Both are computed client-side: nothing downstream
+      // trades off them, and flipping styles should not wait on a round trip.
+      let shaped = raw;
+      if (chartStyle === "heikin_ashi") {
+        shaped = heikinAshi(raw);
+      } else if (chartStyle === "renko") {
+        shaped = renko(raw);
+      }
+
+      // `transforms` works in plain seconds so it can be tested without the
+      // charting library; the branded `Time` is applied here, at the boundary.
+      const withTime = shaped.map((entry) => ({
+        ...entry,
+        time: entry.time as Time,
+      }));
+
+      // Renko already spreads its bricks onto strictly increasing seconds,
+      // and several can legitimately share a source bar. Normalizing would
+      // keep only the last of them.
       priceSeries.setData(
-        normalize(
-          candles.map((candle) => ({
-            time: toSeconds(candle.timestamp),
-            open: Number(candle.open),
-            high: Number(candle.high),
-            low: Number(candle.low),
-            close: Number(candle.close),
-          })),
-        ),
+        chartStyle === "renko" ? withTime : normalize(withTime),
       );
     } else {
       priceSeries.setData(
@@ -565,8 +629,11 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       );
     }
 
+    // A Renko brick has no volume of its own — it is not a time period — and
+    // drawing the candles' volume under it would pair each bar with whichever
+    // brick happened to land on its timestamp.
     volumeSeries.setData(
-      showVolume
+      showVolume && !styleRewritesTimeAxis(chartStyle)
         ? normalize(
             candles.map((candle) => ({
               time: toSeconds(candle.timestamp),
@@ -587,6 +654,116 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       hasFittedRef.current = true;
     }
   }, [candles, showVolume, chartStyle, dataRevision]);
+
+  // Indicator series.
+  //
+  // Rebuilt wholesale whenever the selection changes rather than diffed. The
+  // set is small, the operation is a user action rather than a data refresh,
+  // and a diff would have to track pane indices — which shift as oscillators
+  // are added and removed — for no visible gain.
+  //
+  // Nothing is drawn while the price axis has been rewritten: on a Renko
+  // chart the indicator's bar `i` and the chart's brick `i` are different
+  // things, and a plausible-looking line over the wrong bricks is worse than
+  // no line at all.
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+
+    indicatorSeriesRef.current.forEach((series) => {
+      try {
+        chart.removeSeries(series);
+      } catch {
+        // The chart may already have torn the series down with a pane.
+      }
+    });
+    indicatorSeriesRef.current = [];
+
+    if (!indicators || indicators.lines.length === 0) return;
+    if (styleRewritesTimeAxis(chartStyle)) return;
+
+    const times = indicators.timestamps.map((stamp) =>
+      Math.floor(Date.parse(stamp) / 1000),
+    );
+
+    // A null is a hole, not a zero. `whitespace` — a point with a time and no
+    // value — is how the library is told to break the line there rather than
+    // draw it down to the axis.
+    const pointsOf = (values: (number | null)[]) =>
+      normalize(
+        values.map((value, index) => ({
+          time: times[index] as Time,
+          ...(value === null || value === undefined || !Number.isFinite(value)
+            ? {}
+            : { value }),
+        })),
+      );
+
+    const { overlays, oscillatorGroups } = groupByPane(indicators.lines);
+
+    overlays.forEach((line) => {
+      const series = chart.addSeries(LineSeries, {
+        color: colorFor(line.key),
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+        title: line.label,
+      });
+      series.setData(pointsOf(line.values));
+      indicatorSeriesRef.current.push(series);
+    });
+
+    oscillatorGroups.forEach((group) => {
+      // One pane per group, so MACD's three lines share a scale and RSI does
+      // not have to share one with OBV — whose values are volume-sized and
+      // would flatten every 0–100 oscillator against the axis.
+      const pane = chart.addPane();
+      const paneIndex = pane.paneIndex();
+
+      group.forEach((line) => {
+        // A histogram for MACD's bars; a line for everything else. Drawing
+        // the histogram as a line loses the sign change that is the whole
+        // reason to look at it.
+        const isHistogram = line.key.endsWith(".histogram");
+        const series = isHistogram
+          ? chart.addSeries(
+              HistogramSeries,
+              {
+                color: colorFor(line.key),
+                priceLineVisible: false,
+                lastValueVisible: false,
+                title: line.label,
+              },
+              paneIndex,
+            )
+          : chart.addSeries(
+              LineSeries,
+              {
+                color: colorFor(line.key),
+                lineWidth: 1,
+                priceLineVisible: false,
+                lastValueVisible: false,
+                crosshairMarkerVisible: false,
+                title: line.label,
+              },
+              paneIndex,
+            );
+
+        series.setData(pointsOf(line.values));
+        indicatorSeriesRef.current.push(series);
+      });
+
+      // Keep the price pane dominant. Left to itself the library splits the
+      // height evenly, and three oscillators would leave the candles in a
+      // quarter of the chart.
+      try {
+        pane.setHeight(Math.max(60, Math.round(height * 0.18)));
+      } catch {
+        // Older builds do not expose setHeight; the default split still works.
+      }
+    });
+  }, [indicators, chartStyle, height]);
 
   // Fills, marked on the price series.
   //

@@ -10,6 +10,7 @@ pub mod forecast;
 pub mod goals;
 pub mod health;
 pub mod holdings;
+pub mod indicators;
 pub mod instruments;
 pub mod market;
 pub mod meta;
@@ -41,6 +42,7 @@ pub fn create_routes(state: Arc<AppState>) -> Router {
         .route("/api/v1/market/quote", get(market::get_quote))
         .route("/api/v1/market/quotes", get(market::get_quotes))
         .route("/api/v1/market/candles", get(market::get_candles))
+        .route("/api/v1/market/indicators", get(indicators::get_indicators))
         .route("/api/v1/market/search", get(search::search_symbols))
         .route("/api/v1/market/catalog", get(search::get_catalog))
         .route("/api/v1/market/status", get(calendar::get_market_status))

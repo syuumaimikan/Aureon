@@ -27,6 +27,8 @@ import {
   SymbolSearch,
   type SelectedInstrument,
 } from "./components/workspace/SymbolSearch";
+import { IndicatorPicker } from "./components/chart/IndicatorPicker";
+import { useIndicators } from "./hooks/useIndicators";
 import { useAccount } from "./hooks/useAccount";
 import { useAppearance } from "./hooks/useAppearance";
 import { useSidebarWidth } from "./hooks/useSidebarWidth";
@@ -234,6 +236,17 @@ export const App: React.FC = () => {
     }),
     [instrument],
   );
+
+  // Overlays and oscillator panes. Fetched separately from the forecast: an
+  // indicator changes when a bar closes, not when a tick arrives, so it does
+  // not belong on the quote stream's refresh cycle.
+  const indicators = useIndicators({
+    symbol: instrument.symbol,
+    assetClass: instrument.assetClass,
+    exchange: instrument.exchange,
+    timeframe,
+    limit: 300,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -687,6 +700,14 @@ export const App: React.FC = () => {
                 </select>
               </label>
 
+              <IndicatorPicker
+                selected={indicators.selected}
+                onToggle={indicators.toggle}
+                onClear={indicators.clear}
+                oscillatorsFull={indicators.oscillatorsFull}
+                labels={t.indicators}
+              />
+
               <div className="chart-toolbar__group">
                 <button
                   type="button"
@@ -739,7 +760,14 @@ export const App: React.FC = () => {
               }
               trades={chartTrades}
               markPrice={referencePrice}
+              indicators={indicators.data}
             />
+
+            {indicators.error && (
+              <p className="feedback feedback--warn">
+                {t.indicators.failed}: {indicators.error}
+              </p>
+            )}
 
             {showForecast && forecast && (
               <div className="chart-legend">

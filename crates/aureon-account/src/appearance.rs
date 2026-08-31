@@ -124,6 +124,12 @@ pub enum ChartStyle {
     Bars,
     /// Candles drawn as outlines, so a dense chart stays legible.
     HollowCandles,
+    /// Candles averaged with the previous bar, which smooths single-bar noise
+    /// at the cost of the open and close no longer being traded prices.
+    HeikinAshi,
+    /// Fixed-size bricks emitted on movement rather than on time, so the
+    /// horizontal axis stops measuring anything.
+    Renko,
     /// Close only.
     Line,
     /// Close, with the area beneath it filled.
@@ -138,6 +144,8 @@ impl ChartStyle {
             Self::Candles => "candles",
             Self::Bars => "bars",
             Self::HollowCandles => "hollow_candles",
+            Self::HeikinAshi => "heikin_ashi",
+            Self::Renko => "renko",
             Self::Line => "line",
             Self::Area => "area",
             Self::Baseline => "baseline",
@@ -150,14 +158,28 @@ impl ChartStyle {
     /// and low of a bar — a candle-pattern annotation, say — has nothing to
     /// attach to and should say so rather than drawing on the close.
     pub fn shows_ohlc(self) -> bool {
-        matches!(self, Self::Candles | Self::Bars | Self::HollowCandles)
+        matches!(
+            self,
+            Self::Candles | Self::Bars | Self::HollowCandles | Self::HeikinAshi | Self::Renko
+        )
     }
 
-    pub fn all() -> [Self; 6] {
+    /// Whether the style rewrites the horizontal axis.
+    ///
+    /// Renko bricks are emitted on movement, not on time, so anything indexed
+    /// by bar — volume, trade markers, an indicator series — would land on the
+    /// wrong brick and must be suppressed rather than drawn approximately.
+    pub fn rewrites_time_axis(self) -> bool {
+        matches!(self, Self::Renko)
+    }
+
+    pub fn all() -> [Self; 8] {
         [
             Self::Candles,
             Self::Bars,
             Self::HollowCandles,
+            Self::HeikinAshi,
+            Self::Renko,
             Self::Line,
             Self::Area,
             Self::Baseline,
@@ -175,6 +197,8 @@ impl std::str::FromStr for ChartStyle {
             "candles" | "candlestick" => Ok(Self::Candles),
             "bars" | "ohlc" => Ok(Self::Bars),
             "hollow_candles" | "hollow" => Ok(Self::HollowCandles),
+            "heikin_ashi" | "heikinashi" | "ha" => Ok(Self::HeikinAshi),
+            "renko" => Ok(Self::Renko),
             "line" => Ok(Self::Line),
             "area" => Ok(Self::Area),
             "baseline" => Ok(Self::Baseline),
@@ -492,6 +516,8 @@ mod chart_style_tests {
             ChartStyle::Candles,
             ChartStyle::Bars,
             ChartStyle::HollowCandles,
+            ChartStyle::HeikinAshi,
+            ChartStyle::Renko,
         ] {
             assert!(style.shows_ohlc(), "{style:?}");
         }
@@ -506,5 +532,32 @@ mod chart_style_tests {
             serde_json::to_string(&ChartStyle::HollowCandles).unwrap(),
             "\"hollow_candles\""
         );
+    }
+
+    #[test]
+    fn the_derived_styles_are_accepted_under_the_names_a_client_may_use() {
+        assert_eq!(
+            "heikin-ashi".parse::<ChartStyle>(),
+            Ok(ChartStyle::HeikinAshi)
+        );
+        assert_eq!(
+            "HeikinAshi".parse::<ChartStyle>(),
+            Ok(ChartStyle::HeikinAshi)
+        );
+        assert_eq!("ha".parse::<ChartStyle>(), Ok(ChartStyle::HeikinAshi));
+        assert_eq!("Renko".parse::<ChartStyle>(), Ok(ChartStyle::Renko));
+    }
+
+    #[test]
+    fn only_renko_rewrites_the_time_axis() {
+        // Volume, trade markers and indicator series are all indexed by bar.
+        // Anything that rewrites the axis has to suppress them rather than
+        // draw them against bricks they do not correspond to.
+        assert!(ChartStyle::Renko.rewrites_time_axis());
+        for style in ChartStyle::all() {
+            if style != ChartStyle::Renko {
+                assert!(!style.rewrites_time_axis(), "{style:?}");
+            }
+        }
     }
 }

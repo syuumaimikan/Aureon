@@ -276,6 +276,11 @@ export const AppearancePanel: React.FC<AppearancePanelProps> = ({
           </button>
         ))}
       </div>
+      {/* Both derived styles change what the bars mean, not just how they
+          look, and neither is self-explanatory from its name. */}
+      {(draft.chart_style === "heikin_ashi" || draft.chart_style === "renko") && (
+        <p className="muted small">{labels.chartStyleDerivedHint}</p>
+      )}
 
       <h4>{labels.panels}</h4>
       <p className="muted small">{labels.panelsHint}</p>

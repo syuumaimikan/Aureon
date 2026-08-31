@@ -465,7 +465,10 @@
     "chartStyle_hollow_candles": "Hollow",
     "chartStyle_line": "Line",
     "chartStyle_area": "Area",
-    "chartStyle_baseline": "Baseline"
+    "chartStyle_baseline": "Baseline",
+    "chartStyle_heikin_ashi": "Heikin-Ashi",
+    "chartStyle_renko": "Renko",
+    "chartStyleDerivedHint": "Heikin-Ashi averages each bar with the one before, so its open and close are derived rather than traded prices. Renko draws a brick per fixed price move and discards time, so volume, trade markers and indicators are hidden on it."
   },
   "panelNames": {
     "ai": "AI Outlook",
@@ -829,5 +832,32 @@
     "monthly": "Monthly",
     "bestPeriod": "Best period",
     "worstPeriod": "Worst period"
+  },
+  "indicators": {
+    "title": "Indicators",
+    "none": "None selected",
+    "clear": "Clear all",
+    "overlays": "On the price",
+    "oscillators": "Separate pane",
+    "full": "Three oscillator panes is the maximum — switch one off first",
+    "failed": "Indicators could not be loaded",
+    "catalog": {
+      "sma": "SMA (25)",
+      "smaLong": "SMA (75)",
+      "ema": "EMA (12)",
+      "wma": "WMA (20)",
+      "bollinger": "Bollinger Bands (20, 2σ)",
+      "vwap": "VWAP",
+      "ichimoku": "Ichimoku Cloud",
+      "rsi": "RSI (14)",
+      "macd": "MACD (12, 26, 9)",
+      "stochastic": "Stochastic (14, 3, 3)",
+      "atr": "ATR (14)",
+      "adx": "ADX (14)",
+      "cci": "CCI (20)",
+      "mfi": "MFI (14)",
+      "obv": "OBV",
+      "williamsR": "Williams %R (14)"
+    }
   }
 }

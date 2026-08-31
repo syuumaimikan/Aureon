@@ -465,7 +465,10 @@
     "chartStyle_hollow_candles": "中空ローソク",
     "chartStyle_line": "折れ線",
     "chartStyle_area": "エリア",
-    "chartStyle_baseline": "ベースライン"
+    "chartStyle_baseline": "ベースライン",
+    "chartStyle_heikin_ashi": "平均足",
+    "chartStyle_renko": "練行足",
+    "chartStyleDerivedHint": "平均足は各足を前の足と平均するため、始値と終値は実際の約定価格ではありません。練行足は一定の値幅ごとに1本を描き時間軸を持たないため、出来高・約定マーカー・指標は表示されません。"
   },
   "panelNames": {
     "ai": "AI展望",
@@ -830,5 +833,32 @@
     "monthly": "月次",
     "bestPeriod": "最良の期間",
     "worstPeriod": "最悪の期間"
+  },
+  "indicators": {
+    "title": "テクニカル指標",
+    "none": "未選択",
+    "clear": "すべて解除",
+    "overlays": "価格に重ねる",
+    "oscillators": "別ペイン",
+    "full": "オシレーターは3つまでです。いずれかを解除してください",
+    "failed": "指標を読み込めませんでした",
+    "catalog": {
+      "sma": "単純移動平均 (25)",
+      "smaLong": "単純移動平均 (75)",
+      "ema": "指数移動平均 (12)",
+      "wma": "加重移動平均 (20)",
+      "bollinger": "ボリンジャーバンド (20, 2σ)",
+      "vwap": "出来高加重平均価格",
+      "ichimoku": "一目均衡表",
+      "rsi": "RSI (14)",
+      "macd": "MACD (12, 26, 9)",
+      "stochastic": "ストキャスティクス (14, 3, 3)",
+      "atr": "ATR (14)",
+      "adx": "ADX (14)",
+      "cci": "CCI (20)",
+      "mfi": "MFI (14)",
+      "obv": "OBV",
+      "williamsR": "ウィリアムズ %R (14)"
+    }
   }
 }

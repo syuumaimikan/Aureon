@@ -63,6 +63,8 @@ export type ChartStyle =
   | "candles"
   | "bars"
   | "hollow_candles"
+  | "heikin_ashi"
+  | "renko"
   | "line"
   | "area"
   | "baseline";
@@ -71,6 +73,8 @@ export const CHART_STYLES: ChartStyle[] = [
   "candles",
   "bars",
   "hollow_candles",
+  "heikin_ashi",
+  "renko",
   "line",
   "area",
   "baseline",
