@@ -23,7 +23,53 @@ Health and meta responses include database, selected market-data provider, paper
   - DB instrument universe is used first; falls back to the static universe otherwise
   - admin protection via `x-api-key`
 
+- `GET /api/v1/market/indicators?symbol=7203&asset_class=stock&exchange=TSE&timeframe=d1&limit=300&indicators=sma:25,rsi:14,macd:12:26:9`
+
 Live quote endpoints use the configured market-data provider and currently support US and Japanese equities via Yahoo Finance symbol mapping.
+
+### Indicators
+
+`indicators` is a comma-separated list of `name[:param[:param...]]` specs.
+Recognised names: `sma`, `ema`, `wma`, `rsi`, `macd`, `bb`, `atr`, `adx`,
+`cci`, `stoch`, `willr`, `mfi`, `vwap`, `obv`, `rvol`, `ichimoku`, `fib`.
+Bollinger's multiplier is given in tenths, so `bb:20:20` is the conventional
+20-period, 2-sigma band.
+
+Each line comes back with one entry per candle, aligned to the `timestamps`
+array in the same response. Warm-up entries are `null` rather than omitted or
+zeroed — dropping them would shift every remaining point onto the wrong bar,
+and zeroing them would draw a moving average diving to the axis for its first
+twenty bars. Specs the server does not recognise are echoed in `unknown`
+rather than silently dropped.
+
+Ichimoku's forward-displaced spans that fall past the final candle are
+returned separately in `future_cloud`, since they have no bar to sit on. Its
+lagging line holds a close from `base` bars ahead of where it is plotted and
+must not be evaluated as though it were known at that bar.
+
+## Screening
+
+- `GET /api/v1/screener?venue=us&timeframe=d1&filters=rsi:lt:30,relative_volume:gt:2&sort_by=change_20&limit=40`
+- `GET /api/v1/scanner?venue=tse&timeframe=d1&limit=40`
+
+`filters` is a comma-separated list of `field:comparison:value`. Comparisons
+are `gt`, `gte`, `lt`, `lte` (or `>`, `>=`, `<`, `<=`). The screenable fields
+are returned in every response's `fields` array. A malformed spec is a 400
+rather than a skipped condition: skipping would silently widen the screen and
+return rows that do not satisfy what was asked.
+
+A metric an instrument does not have fails every criterion, including a
+less-than. "RSI below 30" cannot be true of something whose RSI is unknown.
+
+The scanner reports statistical observations, not recommendations, and says so
+in every response's `disclaimer`. Each signal carries the `measurement` that
+triggered it. Correlation breaks are only reported where there was a
+relationship to break, and are omitted entirely for a universe spanning
+several markets, which has no single benchmark.
+
+Instruments whose data could not be fetched are listed in `unavailable` rather
+than dropped — a short result set caused by failures is otherwise
+indistinguishable from one caused by a strict filter.
 
 ## Analysis
 
@@ -108,6 +154,35 @@ Mutating paper-trading calls should include `x-api-key` when `AUREON_API_KEY` is
 - `GET /api/v1/predictions/models?symbol=AAPL&timeframe=d1`
   - Built-in models with bilingual descriptions, plus every trained custom
     model with its out-of-sample skill score and directional accuracy.
+
+## Research assistant
+
+- `POST /api/v1/assistant/ask`
+
+```json
+{
+  "question": "What are the risk figures?",
+  "symbol": "7203",
+  "asset_class": "stock",
+  "exchange": "TSE",
+  "timeframe": "d1",
+  "language": "ja"
+}
+```
+
+The question is routed to an intent (`price_action`, `news`, `risk`,
+`forecast`, `portfolio`, `trading_advice`, `unknown`) and answered from
+figures the platform already computed. Only the evidence that intent needs is
+fetched, so a price question does not put an upstream news request in front of
+the answer.
+
+Answers are structured sections, each point stating a figure. Every answer
+names its `sources` and carries a `disclaimer`. Questions asking whether to
+buy or sell are answered by declining and then supplying the probabilities,
+volatility and drawdown the question was reaching for; the assistant never
+issues a trading instruction.
+
+`language` accepts `en` or `ja`.
 
 ## News and Social
 

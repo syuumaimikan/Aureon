@@ -69,15 +69,42 @@ and commodities. A curated catalog of ~280 instruments carries localized names
 and answers instantly offline; any other listed JP or US ticker resolves on
 demand through symbol search.
 
+**Indicators.** SMA, EMA, WMA, MACD, Bollinger Bands, ATR, ADX, CCI,
+Stochastic, VWAP, OBV, MFI, Ichimoku and Fibonacci retracements, computed once
+in `aureon-core` and shared by the chart, the screener and the rule engine.
+Warm-up values are `null`, never zero — an indicator that reported zero before
+it had enough history would make "price below its 200-day average" fire on a
+fresh listing. A test suite recomputes every series over 80 bars and over the
+same 80 followed by 40 more, and requires bar 79 to be byte-identical.
+
+**Screening and scanning.** Filter the universe on any metric, or let the
+scanner surface what is statistically unusual — volume spikes, price
+anomalies, momentum with trend strength behind it, instruments that have
+decoupled from their index. Every signal carries the measurement that
+triggered it, and the board says plainly that observations are not
+recommendations.
+
+**A research assistant.** Ask about price action, news, risk or the model
+outlook in English or Japanese, and get an answer assembled from figures the
+platform already computed, with its sources named. Asked whether to buy, it
+declines and then shows the probabilities and the risk figures instead — a
+property enforced by a test that sweeps every phrase it can produce.
+
 **Real-time.** `/ws/market` streams a whole watchlist over one socket, with
 runtime subscribe and unsubscribe. Quotes are served from a shared cache, so a
 busy watchlist does not multiply upstream requests.
 
 **AI forecasting.** The chart draws the model's projection as a continuation of
 the live candles: a shaded 90% band, a dashed median path, and projected
-candles. The band widens with the square root of time because it is built from
-realized volatility, not drawn to look convincing. Daily equity forecasts skip
-weekends; crypto stays continuous.
+candles. The band comes from a GARCH(1,1) fit rather than a constant, so it is
+genuinely wider in a volatile market than a calm one, and widens with the
+square root of time because variances add and standard deviations do not.
+Daily equity forecasts skip weekends; crypto stays continuous.
+
+Ensemble weights start from a regime prior and are then adjusted by each
+model's own measured record, shrunk toward the prior by sample size so one
+lucky run cannot take over. Both the applied weight and the prior are
+reported, so a demoted model reads as demoted rather than as a smaller number.
 
 **News and social.** Live Yahoo Finance RSS, Google News (Japanese for TSE
 tickers), and Reddit. Headlines are scored with an explicit lexicon rather than
@@ -116,11 +143,13 @@ apps/web            React + TypeScript trading workspace
 apps/desktop        Tauri v2 app: desktop and Android
 ai/                 Datasets, training recipes, trained models
 crates/
-  aureon-core       Domain types: instruments, candles, predictions, trading
+  aureon-core       Domain types, exchange calendars, technical indicators
   aureon-market     Provider abstraction, Yahoo adapter, universe, search
   aureon-data       PostgreSQL repositories and migrations
   aureon-news       Headline and social ingestion, sentiment, news signals
-  aureon-prediction Heuristic models, ensemble, chart forecasting
+  aureon-prediction Heuristic and statistical models, ensemble, forecasting
+  aureon-screener   Metrics, screening criteria, anomaly scanning
+  aureon-assistant  Question routing and grounded answer composition
   aureon-regime     Market regime detection
   aureon-risk       Volatility, VaR, CVaR, drawdown, position sizing
   aureon-portfolio  Decision assembly and explanations
@@ -231,6 +260,7 @@ together and reconcile their timestamps.
 ```bash
 cargo test --workspace
 cargo clippy --workspace --all-targets
+npm run test --prefix apps/web
 npm run build --prefix apps/web
 ```
 
@@ -261,6 +291,15 @@ Stated plainly so nothing here is mistaken for working:
   your own keystore.
 - **iOS.** The Tauri project can target it, but no iOS build has been produced
   or tested.
+- **Deep-learning forecasters.** The ensemble is heuristic and statistical —
+  AR, GARCH, and four rule-based models. `aureon-ml` trains a network, but no
+  LSTM, temporal CNN or Transformer is wired into the ensemble.
+- **Fundamental screening.** The screener filters on price, volume and
+  indicator metrics. P/E, revenue growth and the rest need a fundamentals
+  feed that no adapter supplies yet.
+- **Portfolio-wide assistant answers.** A question about the whole book is
+  answered about the instrument on screen, and says so. It does not read
+  recorded holdings.
 
 ## Disclaimer
 
