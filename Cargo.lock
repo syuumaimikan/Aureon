@@ -361,6 +361,7 @@ dependencies = [
  "aureon-prediction",
  "aureon-regime",
  "aureon-risk",
+ "aureon-screener",
  "aureon-strategy",
  "aureon-tax",
  "axum",
@@ -640,6 +641,18 @@ dependencies = [
  "aureon-core",
  "aureon-prediction",
  "serde",
+]
+
+[[package]]
+name = "aureon-screener"
+version = "0.1.0"
+dependencies = [
+ "aureon-core",
+ "chrono",
+ "rust_decimal",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
 ]
 
 [[package]]

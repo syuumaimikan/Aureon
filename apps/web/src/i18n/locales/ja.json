@@ -486,7 +486,8 @@
     "tax": "暗号資産の税務",
     "cryptoHoldings": "暗号資産の保有",
     "cryptoImport": "履歴の取り込み",
-    "cryptoTransactions": "取引一覧"
+    "cryptoTransactions": "取引一覧",
+    "screener": "スクリーナー"
   },
   "push": {
     "turnOn": "通知をオンにする",
@@ -859,6 +860,50 @@
       "mfi": "MFI (14)",
       "obv": "OBV",
       "williamsR": "ウィリアムズ %R (14)"
+    }
+  },
+  "screener": {
+    "title": "スクリーナー",
+    "screenTab": "条件検索",
+    "scanTab": "異常検知",
+    "venue": "市場",
+    "allVenues": "すべて",
+    "run": "実行",
+    "running": "実行中…",
+    "filters": "条件",
+    "filtersHint": "項目:比較:値 をカンマ区切りで指定します（例 rsi:lt:30, relative_volume:gt:2）。すべての条件を満たす銘柄のみ表示されます。",
+    "empty": "条件に一致する銘柄はありませんでした。",
+    "scanEmpty": "現在この市場に目立った動きはありません。",
+    "examined": "対象",
+    "matched": "一致",
+    "unavailable": "データ取得不可",
+    "unavailableHint": "これらは除外されています。条件に合わなかったのではなく、データが取得できなかったためです。",
+    "benchmark": "比較対象",
+    "presets": {
+      "oversold": "売られすぎ・出来高増",
+      "overbought": "買われすぎ",
+      "volumeSurge": "出来高急増",
+      "trending": "トレンド発生",
+      "volatile": "高ボラティリティ",
+      "drawdown": "大幅下落"
+    },
+    "columns": {
+      "symbol": "銘柄",
+      "change20": "20本騰落",
+      "rsi": "RSI",
+      "relativeVolume": "相対出来高",
+      "volatility": "変動率"
+    },
+    "signals": {
+      "unusual_volume": "出来高異常",
+      "high_volatility": "高ボラティリティ",
+      "strong_momentum": "強いモメンタム",
+      "price_anomaly": "価格の異常変動",
+      "band_breakout": "バンド外",
+      "oversold_extreme": "売られすぎ",
+      "overbought_extreme": "買われすぎ",
+      "deep_drawdown": "大幅下落",
+      "correlation_break": "指数との連動崩れ"
     }
   }
 }

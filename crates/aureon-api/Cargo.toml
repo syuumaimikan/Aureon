@@ -26,6 +26,7 @@ aureon-data = { path = "../aureon-data" }
 aureon-prediction = { path = "../aureon-prediction" }
 aureon-regime = { path = "../aureon-regime" }
 aureon-risk = { path = "../aureon-risk" }
+aureon-screener = { path = "../aureon-screener" }
 aureon-portfolio = { path = "../aureon-portfolio" }
 aureon-backtest = { path = "../aureon-backtest" }
 aureon-paper-trading = { path = "../aureon-paper-trading" }

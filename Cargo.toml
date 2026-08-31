@@ -13,6 +13,7 @@ members = [
     "crates/aureon-prediction",
     "crates/aureon-regime",
     "crates/aureon-risk",
+    "crates/aureon-screener",
     "crates/aureon-portfolio",
     "crates/aureon-backtest",
     "crates/aureon-paper-trading",

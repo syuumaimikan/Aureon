@@ -22,6 +22,7 @@ import { NewsWirePanel } from "./components/workspace/NewsWirePanel";
 import { ModelPicker } from "./components/workspace/ModelPicker";
 import { NewsPanel } from "./components/workspace/NewsPanel";
 import { OrderTicket } from "./components/workspace/OrderTicket";
+import { ScreenerPanel } from "./components/workspace/ScreenerPanel";
 import { ServerSetup } from "./components/workspace/ServerSetup";
 import {
   SymbolSearch,
@@ -875,6 +876,15 @@ export const App: React.FC = () => {
                 signedIn={user.account !== null}
                 reloadKey={pluginRevision}
                 onEdit={(strategy) => setBuilder({ strategy })}
+              />
+            </div>
+
+            <div {...sidePanel("screener", "ai")}>
+              <ScreenerPanel
+                labels={t.screener}
+                locale={locale}
+                timeframe={timeframe}
+                onSelectSymbol={selectSymbol}
               />
             </div>
 

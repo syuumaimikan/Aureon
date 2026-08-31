@@ -2879,3 +2879,62 @@ a.wire-item__headline:hover {
   border-color: var(--down);
   color: var(--down);
 }
+
+/* ------------------------------------------------------------ screener */
+
+.screener .field input {
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+}
+
+/* The scanner's board. A list rather than a table: each row carries a
+   variable number of signals, and a table would need a column per signal
+   kind with almost every cell empty. */
+.scanner-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scanner-list li {
+  padding: 7px 9px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.scanner-list li:hover {
+  border-color: var(--accent);
+}
+
+.scanner-list__head {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.scanner-list__signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.scanner-signal {
+  padding: 2px 7px;
+  background: rgba(240, 185, 11, 0.10);
+  border-radius: 999px;
+  color: var(--ai);
+  font-size: 11px;
+}
+
+/* The measurement travels with the label so a reader can weigh the signal
+   rather than take it on trust. */
+.scanner-signal em {
+  color: var(--text-muted);
+  font-style: normal;
+}

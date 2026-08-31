@@ -1,0 +1,15 @@
+[package]
+name = "aureon-screener"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aureon-core = { path = "../aureon-core" }
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+chrono.workspace = true
+rust_decimal.workspace = true
+serde_json.workspace = true

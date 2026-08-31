@@ -486,7 +486,8 @@
     "tax": "Crypto tax",
     "cryptoHoldings": "Crypto holdings",
     "cryptoImport": "Import history",
-    "cryptoTransactions": "Transactions"
+    "cryptoTransactions": "Transactions",
+    "screener": "Screener"
   },
   "push": {
     "turnOn": "Turn on notifications",
@@ -858,6 +859,50 @@
       "mfi": "MFI (14)",
       "obv": "OBV",
       "williamsR": "Williams %R (14)"
+    }
+  },
+  "screener": {
+    "title": "Screener",
+    "screenTab": "Screen",
+    "scanTab": "Scan",
+    "venue": "Market",
+    "allVenues": "All",
+    "run": "Run",
+    "running": "Running…",
+    "filters": "Conditions",
+    "filtersHint": "field:comparison:value, comma-separated — rsi:lt:30, relative_volume:gt:2. Every condition has to hold.",
+    "empty": "Nothing matched these conditions.",
+    "scanEmpty": "Nothing unusual in this market right now.",
+    "examined": "Examined",
+    "matched": "Matched",
+    "unavailable": "No data for",
+    "unavailableHint": "These were excluded, so the result is short by that many rather than because they failed the filter.",
+    "benchmark": "Measured against",
+    "presets": {
+      "oversold": "Oversold on volume",
+      "overbought": "Overbought",
+      "volumeSurge": "Volume surge",
+      "trending": "Trending",
+      "volatile": "High volatility",
+      "drawdown": "Deep drawdown"
+    },
+    "columns": {
+      "symbol": "Symbol",
+      "change20": "20-bar",
+      "rsi": "RSI",
+      "relativeVolume": "Rel. vol",
+      "volatility": "Volatility"
+    },
+    "signals": {
+      "unusual_volume": "Unusual volume",
+      "high_volatility": "High volatility",
+      "strong_momentum": "Strong momentum",
+      "price_anomaly": "Price anomaly",
+      "band_breakout": "Outside its band",
+      "oversold_extreme": "Oversold",
+      "overbought_extreme": "Overbought",
+      "deep_drawdown": "Deep drawdown",
+      "correlation_break": "Decoupled from the index"
     }
   }
 }
