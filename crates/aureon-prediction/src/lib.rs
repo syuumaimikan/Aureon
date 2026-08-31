@@ -4,6 +4,7 @@ pub mod forecast;
 pub mod news_context;
 pub mod scorecard;
 pub mod statistical;
+pub mod weighting;
 
 pub use forecast::{
     ChartForecast, ForecastCandle, ForecastEngine, ForecastNarrative, ForecastPoint,
@@ -103,7 +104,18 @@ impl FromStr for PredictionModelKey {
 pub struct ModelPredictionCandidate {
     pub model_key: String,
     pub display_name: String,
+    /// The weight actually used, after any measured adjustment.
     pub weight: f64,
+    /// The regime prior, before the record was applied. Sent alongside
+    /// `weight` so a reader can see *that* a model was demoted and by how
+    /// much, rather than only seeing a number that is smaller than it used
+    /// to be for no visible reason.
+    pub prior_weight: f64,
+    /// How the model's own record moved its weight. `None` when nothing has
+    /// been measured — which is different from a record that measured out at
+    /// exactly neutral, and the two must not look alike.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skill: Option<weighting::ModelSkill>,
     pub prediction: AiPrediction,
 }
 
@@ -471,44 +483,51 @@ fn horizon_in_bars(input: &PredictionInput) -> usize {
 }
 
 impl MultiModelPredictor {
+    /// Compare every model using the regime prior alone.
+    ///
+    /// Kept as the plain entry point because most callers — a backtest, an
+    /// arena run — deliberately want the prior. Scoring a model against a
+    /// weighting derived from its own past scores would let a track record
+    /// leak into the measurement of that track record.
     pub fn compare(input: PredictionInput) -> PredictionComparison {
+        Self::compare_with_skills(input, &weighting::SkillTable::default())
+    }
+
+    /// Compare every model, letting each one's measured record adjust its
+    /// weight.
+    pub fn compare_with_skills(
+        input: PredictionInput,
+        skills: &weighting::SkillTable,
+    ) -> PredictionComparison {
         let baseline = BaselinePredictor::predict(input.clone());
         let momentum = MomentumPredictor::predict(input.clone());
         let mean_reversion = MeanReversionPredictor::predict(input.clone());
         let regime = RegimeAwarePredictor::predict(input.clone());
         let statistical = StatisticalPredictor::predict(input.clone());
 
+        let build = |key: PredictionModelKey, prediction: AiPrediction| {
+            let prior = model_weight(key.as_str(), input.regime.label);
+            let skill = skills.get(key.as_str());
+            // The prior is a belief about which model suits this regime; the
+            // multiplier is what the record says about whether that belief
+            // has held. Both are reported.
+            let weight = (prior * skill.multiplier).max(0.0);
+            ModelPredictionCandidate {
+                model_key: key.to_string(),
+                display_name: key.display_name().to_string(),
+                weight,
+                prior_weight: prior,
+                skill: (skill.basis != weighting::SkillBasis::Prior).then_some(skill),
+                prediction,
+            }
+        };
+
         let candidates = vec![
-            ModelPredictionCandidate {
-                model_key: PredictionModelKey::Baseline.to_string(),
-                display_name: PredictionModelKey::Baseline.display_name().to_string(),
-                weight: model_weight("baseline-v2", input.regime.label),
-                prediction: baseline,
-            },
-            ModelPredictionCandidate {
-                model_key: PredictionModelKey::Momentum.to_string(),
-                display_name: PredictionModelKey::Momentum.display_name().to_string(),
-                weight: model_weight("momentum-v1", input.regime.label),
-                prediction: momentum,
-            },
-            ModelPredictionCandidate {
-                model_key: PredictionModelKey::MeanReversion.to_string(),
-                display_name: PredictionModelKey::MeanReversion.display_name().to_string(),
-                weight: model_weight("mean-reversion-v1", input.regime.label),
-                prediction: mean_reversion,
-            },
-            ModelPredictionCandidate {
-                model_key: PredictionModelKey::RegimeAware.to_string(),
-                display_name: PredictionModelKey::RegimeAware.display_name().to_string(),
-                weight: model_weight("regime-aware-v1", input.regime.label),
-                prediction: regime,
-            },
-            ModelPredictionCandidate {
-                model_key: PredictionModelKey::Statistical.to_string(),
-                display_name: PredictionModelKey::Statistical.display_name().to_string(),
-                weight: model_weight("statistical-v1", input.regime.label),
-                prediction: statistical,
-            },
+            build(PredictionModelKey::Baseline, baseline),
+            build(PredictionModelKey::Momentum, momentum),
+            build(PredictionModelKey::MeanReversion, mean_reversion),
+            build(PredictionModelKey::RegimeAware, regime),
+            build(PredictionModelKey::Statistical, statistical),
         ];
 
         let total_weight = candidates

@@ -29,6 +29,13 @@ pub struct CachedQuote {
     pub quote: Quote,
 }
 
+/// Model standings and when they were last computed.
+#[derive(Clone, Default)]
+pub struct CachedSkills {
+    pub computed_at: Option<DateTime<Utc>>,
+    pub table: aureon_prediction::weighting::SkillTable,
+}
+
 /// A cached news briefing. News moves far slower than price, so it is cached
 /// for minutes rather than seconds — and the upstream feeds rate-limit.
 #[derive(Clone)]
@@ -66,6 +73,12 @@ pub struct AppState {
     pub candle_cache: Arc<Mutex<HashMap<String, CachedCandles>>>,
     pub quote_cache: Arc<Mutex<HashMap<String, CachedQuote>>>,
     pub news_cache: Arc<Mutex<HashMap<String, CachedBriefing>>>,
+    /// Measured model standings, rebuilt on a slow cycle.
+    ///
+    /// Scoring every model over its whole ledger is a database sweep, and the
+    /// answer barely moves between one forecast and the next — a scorecard
+    /// changes when a horizon closes, not when a chart is opened.
+    pub model_skills: Arc<Mutex<CachedSkills>>,
     /// Bots and installed plugins, scoped to the account that owns them.
     ///
     /// Postgres when persistence is on, memory otherwise. A bot is the kind of
@@ -171,6 +184,7 @@ impl AppState {
             candle_cache: Arc::new(Mutex::new(HashMap::new())),
             quote_cache: Arc::new(Mutex::new(HashMap::new())),
             news_cache: Arc::new(Mutex::new(HashMap::new())),
+            model_skills: Arc::new(Mutex::new(CachedSkills::default())),
             strategies: config.strategy_store,
             goals: Arc::new(Mutex::new(HashMap::new())),
             accounts: AccountService::new(config.account_store),

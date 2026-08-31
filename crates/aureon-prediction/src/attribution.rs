@@ -218,6 +218,11 @@ mod tests {
             model_key: key.to_string(),
             display_name: key.to_string(),
             weight,
+            // No measured record in these fixtures: attribution explains the
+            // weights it is handed, and where they came from is not its
+            // subject.
+            prior_weight: weight,
+            skill: None,
             prediction: prediction(expected),
         }
     }

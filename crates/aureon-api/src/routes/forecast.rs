@@ -141,11 +141,17 @@ pub async fn get_forecast(
     let bar_minutes = (timeframe.bar_duration().num_seconds() / 60).max(1) as u32;
     let horizon_minutes = bar_minutes * horizon_steps;
 
-    let mut ensemble = PortfolioEngine::analyze_with_model(
+    // Each model's own record adjusts its weight in the blend. Empty when
+    // nothing is being recorded — which is the case with persistence off —
+    // and an empty table means the regime prior is used unchanged.
+    let skills = crate::services::model_skills(&state).await;
+
+    let mut ensemble = PortfolioEngine::analyze_with_model_and_skills(
         instrument.clone(),
         candles.clone(),
         horizon_minutes,
         model_key,
+        &skills,
     );
 
     // When the custom network is selected, its prediction replaces the

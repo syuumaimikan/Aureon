@@ -18,8 +18,10 @@ use aureon_market::{
 use aureon_news::{NewsIntelligence, SymbolNewsBriefing};
 use aureon_paper_trading::PaperAccount;
 use aureon_paper_trading::PaperTradingEngine;
+use aureon_prediction::{scorecard::score, weighting::SkillTable};
 use chrono::{Duration, Utc};
 use std::collections::HashMap;
+use std::sync::Arc;
 use tracing::info;
 use tracing::warn;
 use uuid::Uuid;
@@ -1116,4 +1118,55 @@ pub async fn price_in_base(
 
     let rate = fx_rate(state, quoted, base).await?;
     Ok((price * rate, rate, quoted))
+}
+
+/// How long a set of model standings is reused.
+///
+/// Scoring every model over its ledger is a database sweep, and the answer
+/// only changes when a forecast horizon closes — which for daily forecasts is
+/// once a day. Recomputing per request would put a full table scan behind
+/// every chart load for a number that had not moved.
+const SKILL_CACHE_SECONDS: i64 = 900;
+
+/// How many past forecasts per model the standings are computed from.
+const SKILL_WINDOW: i64 = 2_000;
+
+/// The measured standing of every model, cached.
+///
+/// Returns an empty table — meaning "use the regime prior unchanged" — when
+/// nothing is being recorded, which is the case whenever persistence is off.
+/// That is deliberately indistinguishable from "no model has a record yet":
+/// in both cases there is nothing measured, and inventing an adjustment from
+/// nothing is the failure to avoid.
+pub async fn model_skills(state: &Arc<AppState>) -> SkillTable {
+    {
+        let cached = state.model_skills.lock().await;
+        if let Some(computed_at) = cached.computed_at {
+            if (Utc::now() - computed_at).num_seconds() < SKILL_CACHE_SECONDS {
+                return cached.table.clone();
+            }
+        }
+    }
+
+    let Ok(models) = state.predictions.models().await else {
+        return SkillTable::default();
+    };
+
+    let mut cards = Vec::with_capacity(models.len());
+    for model in &models {
+        match state.predictions.for_model(model, SKILL_WINDOW).await {
+            Ok(history) => cards.push(score(model, &history)),
+            // One model failing to load must not discard the standings of the
+            // others; the ensemble simply uses the prior for that one.
+            Err(error) => warn!(model = %model, error = %error, "could not score a model"),
+        }
+    }
+
+    let table = SkillTable::from_scorecards(&cards);
+    let mut cached = state.model_skills.lock().await;
+    *cached = crate::state::CachedSkills {
+        computed_at: Some(Utc::now()),
+        table: table.clone(),
+    };
+    table
 }

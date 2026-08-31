@@ -9,8 +9,8 @@ pub use projection::{
 
 use aureon_core::{AiPrediction, Candle, SignalDirection};
 use aureon_prediction::{
-    prediction_for_model_from_comparison, MultiModelPredictor, PredictionComparison,
-    PredictionInput, PredictionModelKey,
+    prediction_for_model_from_comparison, weighting::SkillTable, MultiModelPredictor,
+    PredictionComparison, PredictionInput, PredictionModelKey,
 };
 use aureon_regime::{RegimeAssessment, RegimeDetector, RegimeLabel};
 use aureon_risk::{RiskEngine, RiskReport};
@@ -85,9 +85,25 @@ impl PortfolioEngine {
         input: PredictionInput,
         model_key: PredictionModelKey,
     ) -> EnsembleDecision {
+        Self::build_decision_for_model_with_skills(input, model_key, &SkillTable::default())
+    }
+
+    /// A decision whose ensemble weights are adjusted by each model's own
+    /// measured record.
+    ///
+    /// Separate from [`Self::build_decision_for_model`] rather than replacing
+    /// it, because a backtest must not use it. Scoring a model against
+    /// weights derived from its own past scores would let a track record leak
+    /// into the measurement of that track record — the result would improve
+    /// with every run and mean nothing.
+    pub fn build_decision_for_model_with_skills(
+        input: PredictionInput,
+        model_key: PredictionModelKey,
+        skills: &SkillTable,
+    ) -> EnsembleDecision {
         let regime = input.regime.clone();
         let candles = input.candles.clone();
-        let comparison = MultiModelPredictor::compare(input);
+        let comparison = MultiModelPredictor::compare_with_skills(input, skills);
         let prediction = prediction_for_model_from_comparison(&comparison, model_key);
         let risk = RiskEngine::evaluate(&candles, &prediction);
 
@@ -225,8 +241,26 @@ impl PortfolioEngine {
         horizon_minutes: u32,
         model_key: PredictionModelKey,
     ) -> EnsembleDecision {
+        Self::analyze_with_model_and_skills(
+            instrument,
+            candles,
+            horizon_minutes,
+            model_key,
+            &SkillTable::default(),
+        )
+    }
+
+    /// As [`Self::analyze_with_model`], with the ensemble weights adjusted by
+    /// each model's measured record.
+    pub fn analyze_with_model_and_skills(
+        instrument: aureon_core::InstrumentId,
+        candles: Vec<Candle>,
+        horizon_minutes: u32,
+        model_key: PredictionModelKey,
+        skills: &SkillTable,
+    ) -> EnsembleDecision {
         let regime = RegimeDetector::detect(&candles);
-        Self::build_decision_for_model(
+        Self::build_decision_for_model_with_skills(
             PredictionInput {
                 instrument,
                 candles,
@@ -234,6 +268,7 @@ impl PortfolioEngine {
                 regime,
             },
             model_key,
+            skills,
         )
     }
 }
